@@ -118,12 +118,13 @@
       <details style="margin-top:18px"><summary class="mute" data-i="manual">직접 붙여넣기 / CSV 파일로 가져오기</summary>
       <label for="paste" class="lab" data-i="paste" style="margin-top:10px">설문 응답 가져오기</label>
       <p class="mute" data-i="pasteHint"></p>
-      <textarea id="paste" placeholder="타임스탬프	국적	이 개구리는 귀엽나요?&#10;2026. 12. 10	한국	귀엽다"></textarea>
+      <textarea id="paste" placeholder="타임스탬프	성별을 알려주세요	얼마나 귀엽다고 느끼나요?&#10;2026. 12. 10	여성	4"></textarea>
       <div class="bar"><button id="apply" class="pri" data-i="apply">적용</button><label class="btn" style="display:inline-flex;align-items:center"><span data-i="csvBtn">CSV 파일 열기</span><input id="csvFile" type="file" accept=".csv,.tsv,text/csv" style="position:absolute;opacity:0;width:1px;height:1px"></label><span id="pmsg" class="mute" role="status"></span></div></details><div id="map"></div>
     </div>
   </div>
   <div id="charts" class="grid"></div>
-  <div class="scroll" style="margin-top:28px"><table id="tbl"></table></div>
+  <h2 data-i="rankT" style="margin-top:28px">귀여움 순위</h2>
+  <div class="scroll" style="margin-top:14px"><table id="tbl"></table></div>
 </section>
 
 <section class="wrap ana" data-view="export">

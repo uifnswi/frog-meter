@@ -5,17 +5,61 @@
 const SB_URL="https://djklsndvoneeozbejgfv.supabase.co";
 const SB_KEY="sb_publishable_BCZ16N5GWsWgWaDoYBqzfA_8CUPupk2";   // anon key 또는 publishable key
 const SHEET_CSV=""; // 설문 응답 시트를 "웹에 게시"한 CSV 주소 (비워 두면 화면에서 입력)
+/* ── 결과 탭 필터로 쓸 설문 질문 ──────────────────────────
+   key    : 저장용 이름 (영문, 바꾸면 예전에 저장된 그룹 점수와 이어지지 않아요)
+   name   : 필터 이름 {ko, ja}
+   q      : 질문 제목을 찾는 정규식 (한국어·일본어 시트 모두)
+   values : 같은 선택지로 묶을 답. 위에서부터 차례로 검사해서 먼저 맞는 것으로 정해요.
+            v = 저장용 값, ko/ja = 화면에 보일 이름, m = 답을 찾는 정규식
+            ("とても好き"처럼 긴 답을 "好き"보다 먼저 두세요)
+   order  : (선택) 필터 목록에 보여 줄 순서. 없으면 values 순서대로 보여요.
+   규칙에 맞지 않는 답은 원래 글자 그대로 하나의 선택지가 돼요. */
+const SURVEY_DIMS=[
+  {key:"gender",name:{ko:"성별",ja:"性別"},q:/性別|성별|gender/i,values:[
+    {v:"F",ko:"여성",ja:"女性",m:/女|여성|여자|female|woman/i},
+    {v:"M",ko:"남성",ja:"男性",m:/男|남성|남자|\bmale\b|\bman\b/i},
+    {v:"X",ko:"응답하지 않음",ja:"回答しない",m:/回答しない|答えない|無回答|응답\s*안|응답하지|답하지|밝히지|무응답|비공개|prefer not/i},
+    {v:"O",ko:"기타",ja:"その他",m:/その他|기타|other/i}]},
+  {key:"age",name:{ko:"나이대",ja:"年齢層"},q:/年齢|年代|나이|연령|\bage\b/i,values:[
+    {v:"u10",ko:"10세 미만",ja:"10歳未満",m:/未満|以下|미만|이하|under/i},
+    {v:"10",ko:"10대",ja:"10代",m:/10/},
+    {v:"20",ko:"20대",ja:"20代",m:/20/},
+    {v:"30",ko:"30대",ja:"30代",m:/30/},
+    {v:"40",ko:"40대",ja:"40代",m:/40/},
+    {v:"50",ko:"50대",ja:"50代",m:/50/},
+    {v:"60",ko:"60대 이상",ja:"60代以上",m:/[6-9]0|以上|이상/}]},
+  {key:"like",name:{ko:"개구리 호감도",ja:"カエルの好き嫌い"},q:/^(?!.*(身内|家族|가족|식구|부모)).*(カエル.*好き|개구리.*좋아)/,
+   order:["love","like","neutral","dislike","hate"],values:[
+    {v:"love",ko:"매우 좋아한다",ja:"とても好き",m:/とても好き|大好き|매우\s*좋|아주\s*좋|정말\s*좋|너무\s*좋/},
+    {v:"hate",ko:"매우 싫어한다",ja:"とても苦手",m:/とても苦手|とても嫌い|大嫌い|매우\s*싫|아주\s*싫|정말\s*싫|너무\s*싫/},
+    {v:"dislike",ko:"싫어한다",ja:"苦手",m:/苦手|嫌い|싫|좋아하지\s*않|안\s*좋아/},
+    {v:"neutral",ko:"보통이다",ja:"どちらでもない",m:/どちらでもない|どちらとも|보통|어느\s*쪽도|그저\s*그|중립/},
+    {v:"like",ko:"좋아한다",ja:"好き",m:/好き|좋아/}]},
+  {key:"keep",name:{ko:"사육 경험",ja:"飼育経験"},q:/飼育|飼った|사육|키워|키운|키우|길러|기른/,
+   order:["now","past","never"],values:[
+    {v:"never",ko:"키운 적이 없다",ja:"飼育したことはない",m:/ない|없|않/},
+    {v:"now",ko:"현재 키우고 있다",ja:"現在飼育している",m:/現在|今|현재|지금/},
+    {v:"past",ko:"예전에 키운 적이 있다",ja:"過去に飼育していた",m:/過去|以前|昔|과거|예전|전에/}]},
+  {key:"family",name:{ko:"가족의 평가",ja:"身内の評価"},q:/身内|家族|가족|식구|부모|친척/,
+   order:["like","dislike","neutral","unknown"],values:[
+    {v:"unknown",ko:"모르겠다",ja:"わからない",m:/わから|分から|모르|잘\s*모/},
+    {v:"neutral",ko:"어느 쪽도 아니다",ja:"どちらでもない",m:/どちらでもない|どちらとも|어느\s*쪽도|보통|중립|그저\s*그/},
+    {v:"dislike",ko:"개구리를 싫어한다",ja:"カエルが苦手",m:/苦手|嫌い|싫|무서|좋아하지\s*않/},
+    {v:"like",ko:"개구리를 좋아한다",ja:"カエルが好き",m:/好き|좋아/}]},
+  // 국적 질문이 있으면 이렇게 추가하면 돼요:
+  // {key:"country",name:{ko:"국적",ja:"国籍"},q:/국적|国籍/,values:[{v:"KR",ko:"한국",ja:"韓国",m:/한국|韓国|korea/i},{v:"JP",ko:"일본",ja:"日本",m:/일본|日本|japan/i}]},
+];
 /* ───────────────────────────────────────────────────── */
-const T={ko:{fd:{g:"성별",a:"나이대",c:"국적",s:"시트"},all:"전체",gv:{F:"여자",M:"남자",X:"밝히지 않음"},cv:{KR:"한국",JP:"일본"},ageL:"{v}대",fReset:"필터 해제",fNote:"선택한 그룹의 응답만으로 계산했어요",sheetT:"응답 시트 연결",sheetHint:"Google 스프레드시트에서 파일 → 공유 → 웹에 게시 → 응답 시트 · CSV로 게시한 주소를 넣으세요. 시트가 여러 개면 한 줄에 주소 하나씩 넣으세요. 응답을 전부 합쳐서 계산하고, 결과 탭을 열 때마다 자동 갱신돼요.",sheetN:"{i}번째 시트",sheetGo:"지금 불러오기",remap:"질문 연결 다시 하기",manual:"직접 붙여넣기 / CSV 파일로 가져오기",sheetLoading:"불러오는 중…",sheetOk:"시트 {s}개 합산 · 개구리 {n}마리 점수 갱신 · {t}",sheetMap:"아래에서 질문과 개구리를 한 번만 연결해 주세요",sheetErr:"시트를 못 불러왔어요. 웹에 게시한 CSV 주소인지 확인해 주세요",sheetNotCsv:"CSV가 아니에요",login:"팀 로그인",logout:"로그아웃",loginT:"팀 로그인",loginHint:"점을 찍고 설문을 가져오는 건 팀원만 할 수 있어요. 결과는 로그인 없이 누구나 볼 수 있어요.",email:"이메일",pw:"비밀번호",loginGo:"로그인",close:"닫기",loginFail:"이메일이나 비밀번호가 맞지 않아요",sync_view:"결과 보기 전용",tabM:"점 찍기",tabR:"결과 보기",tabE:"내보내기 · 백업",hintM:"사진을 추가하고, 오른쪽 순서대로 얼굴에 점을 찍어요.",toR:"결과 보기로 →",sync_local:"이 브라우저에만 저장 중",sync_ok:"팀 저장소와 동기화됨",sync_saving:"저장 중…",sync_upload:"사진 올리는 중…",sync_err:"저장 실패",del:"이 개구리 삭제",delSure:"{id} 개구리를 삭제할까요?",delCancel:"취소",delConfirm:"삭제",skipBtn:"안 보이는 점 건너뛰기 (X)",skipped:"안 보임",corrNeedPairs:"지표별로 측정값과 점수가 모두 있는 개구리가 3마리 이상 필요해요.",corrNoVariance:"비교할 수 있는 모든 지표에서 측정값이나 귀여움 점수가 일정해 상관계수를 계산할 수 없어요.",fewC:"데이터 적음",proj:"한일 국제교류 프로젝트 · 개구리는 왜 귀여울까?",listT:"표본",title:"개구리 얼굴 측정기",sub:"사진에 점 11개를 찍으면 얼굴 비율을 계산하고, 설문 점수와 어떤 관계가 있는지 보여줘요.",add:"사진 추가",sample:"연습용 개구리",tipPhoto:"파일 이름이 개구리 ID가 돼요 (예: F01.jpg → F01). 정면 사진일수록 정확해요.",emptyCv:"개구리 사진을 올려주세요.",undo:"되돌리기 (Z)",clear:"점 모두 지우기",keys:"← → 로 개구리 이동 · 점은 끌어서 옮길 수 있어요",lrNote:"왼쪽·오른쪽은 사진을 보는 사람 기준이에요.",anaTitle:"설문 점수와 비교",anaSub:"개구리마다 귀여움 점수(평균 점수 또는 '귀엽다' 비율)를 넣으면, 각 수치가 점수와 얼마나 같이 움직이는지(상관계수 r, −1~1) 계산해요.",paste:"설문 응답 가져오기",pasteHint:"Google Forms 응답 시트에서 전체 선택(Ctrl+A) → 복사해서 그대로 붙여넣으세요. 질문 제목에 [F01] 같은 ID가 없으면 질문 순서대로 개구리를 연결하는 표가 나와요. 1~5점 답은 평균 점수, '귀엽다/귀엽지 않다' 답은 '귀엽다' 비율(%)로 계산해요.",csvBtn:"CSV 파일 열기",imported:"개구리 {n}마리 점수를 넣었어요",mapTitle:"질문과 개구리 연결하기",mapHint:"질문 순서대로 개구리 ID를 넣어 두었어요. 다르면 고쳐 주세요. 비우면 그 질문은 빠져요.",mapGo:"이대로 적용",apply:"적용",expTitle:"데이터 내보내기",csvHint:"복사해서 스프레드시트에 붙여넣으면 돼요.",copy:"복사",copied:"복사했어요",backup:"점 데이터 백업 (JSON)",backupHint:"친구에게 보내거나 다른 컴퓨터에서 이어서 하려면 복사해 두세요. 받은 백업은 여기에 붙여넣고 불러오기를 누르면 돼요.",import:"백업 불러오기",loaded:"불러왔어요",bad:"형식이 맞지 않아요",next:"다음 점: ",done:"모든 점 완료!",move:"옮길 점: ",nophoto:"사진 없음",need:"점수와 측정이 모두 있는 개구리가 3마리 이상 있어야 계산할 수 있어요.",few:"개구리가 10마리 미만이라 우연일 수 있어요. '이런 경향이 보였다' 정도로 해석하세요.",best:"귀여움과 가장 관련이 큰 특징",none:"관계 거의 없음",weak:"약한",mid:"보통",strong:"강한",pos:"양의 관계",neg:"음의 관계",score:"귀여움 점수(또는 %)",samp:"예시(연습용) 데이터로 만든 결과예요.",demoBtn:"예시 전체 보기",demoT:"예시 모드",demoS:"예시 개구리 8마리에 점을 미리 찍어 두고, 가짜 Google Forms 응답 36개(한국 18 · 일본 18)를 붙여넣어 뒀어요. ① 왼쪽 목록에서 개구리를 눌러 점 위치를 보세요 ② 위의 '결과 보기' 탭에서 '이대로 적용'을 누르세요 ③ 그래프와 결론을 확인하세요. 예시 데이터는 저장되지 않아요.",demoGo:"결과 보기로 가기",demoExit:"예시 끝내기",
+const T={ko:{fEmpty:"설문 응답을 불러오면 필터를 쓸 수 있어요.",rankT:"귀여움 순위",rank:"순위",frog:"개구리",fSheet:"시트",all:"전체",fReset:"필터 해제",fNote:"선택한 그룹의 응답만으로 계산했어요",sheetT:"응답 시트 연결",sheetHint:"Google 스프레드시트에서 파일 → 공유 → 웹에 게시 → 응답 시트 · CSV로 게시한 주소를 넣으세요. 시트가 여러 개면 한 줄에 주소 하나씩 넣으세요. 응답을 전부 합쳐서 계산하고, 결과 탭을 열 때마다 자동 갱신돼요.",sheetN:"{i}번째 시트",sheetGo:"지금 불러오기",remap:"질문 연결 다시 하기",manual:"직접 붙여넣기 / CSV 파일로 가져오기",sheetLoading:"불러오는 중…",sheetOk:"시트 {s}개 합산 · 개구리 {n}마리 점수 갱신 · {t}",sheetMap:"아래에서 질문과 개구리를 한 번만 연결해 주세요",sheetErr:"시트를 못 불러왔어요. 웹에 게시한 CSV 주소인지 확인해 주세요",sheetNotCsv:"CSV가 아니에요",login:"팀 로그인",logout:"로그아웃",loginT:"팀 로그인",loginHint:"점을 찍고 설문을 가져오는 건 팀원만 할 수 있어요. 결과는 로그인 없이 누구나 볼 수 있어요.",email:"이메일",pw:"비밀번호",loginGo:"로그인",close:"닫기",loginFail:"이메일이나 비밀번호가 맞지 않아요",sync_view:"결과 보기 전용",tabM:"점 찍기",tabR:"결과 보기",tabE:"내보내기 · 백업",hintM:"사진을 추가하고, 오른쪽 순서대로 얼굴에 점을 찍어요.",toR:"결과 보기로 →",sync_local:"이 브라우저에만 저장 중",sync_ok:"팀 저장소와 동기화됨",sync_saving:"저장 중…",sync_upload:"사진 올리는 중…",sync_err:"저장 실패",del:"이 개구리 삭제",delSure:"{id} 개구리를 삭제할까요?",delCancel:"취소",delConfirm:"삭제",skipBtn:"안 보이는 점 건너뛰기 (X)",skipped:"안 보임",corrNeedPairs:"지표별로 측정값과 점수가 모두 있는 개구리가 3마리 이상 필요해요.",corrNoVariance:"비교할 수 있는 모든 지표에서 측정값이나 귀여움 점수가 일정해 상관계수를 계산할 수 없어요.",fewC:"데이터 적음",proj:"한일 국제교류 프로젝트 · 개구리는 왜 귀여울까?",listT:"표본",title:"개구리 얼굴 측정기",sub:"사진에 점 11개를 찍으면 얼굴 비율을 계산하고, 설문 점수와 어떤 관계가 있는지 보여줘요.",add:"사진 추가",sample:"연습용 개구리",tipPhoto:"파일 이름이 개구리 ID가 돼요 (예: F01.jpg → F01). 정면 사진일수록 정확해요.",emptyCv:"개구리 사진을 올려주세요.",undo:"되돌리기 (Z)",clear:"점 모두 지우기",keys:"← → 로 개구리 이동 · 점은 끌어서 옮길 수 있어요",lrNote:"왼쪽·오른쪽은 사진을 보는 사람 기준이에요.",anaTitle:"설문 점수와 비교",anaSub:"개구리마다 귀여움 점수(1~5점 평균)를 넣으면, 각 수치가 점수와 얼마나 같이 움직이는지(상관계수 r, −1~1) 계산해요.",paste:"설문 응답 가져오기",pasteHint:"Google Forms 응답 시트에서 전체 선택(Ctrl+A) → 복사해서 그대로 붙여넣으세요. 질문 제목에 [F01] 같은 ID가 없으면 질문 순서대로 개구리를 연결하는 표가 나와요. 1~5점 별점 질문만 점수로 계산하고, 성별·나이대 같은 질문은 결과 필터로 써요.",csvBtn:"CSV 파일 열기",imported:"개구리 {n}마리 점수를 넣었어요",mapTitle:"질문과 개구리 연결하기",mapHint:"질문 순서대로 개구리 ID를 넣어 두었어요. 다르면 고쳐 주세요. 비우면 그 질문은 빠져요.",mapGo:"이대로 적용",apply:"적용",expTitle:"데이터 내보내기",csvHint:"복사해서 스프레드시트에 붙여넣으면 돼요.",copy:"복사",copied:"복사했어요",backup:"점 데이터 백업 (JSON)",backupHint:"친구에게 보내거나 다른 컴퓨터에서 이어서 하려면 복사해 두세요. 받은 백업은 여기에 붙여넣고 불러오기를 누르면 돼요.",import:"백업 불러오기",loaded:"불러왔어요",bad:"형식이 맞지 않아요",next:"다음 점: ",done:"모든 점 완료!",move:"옮길 점: ",nophoto:"사진 없음",need:"점수와 측정이 모두 있는 개구리가 3마리 이상 있어야 계산할 수 있어요.",few:"개구리가 10마리 미만이라 우연일 수 있어요. '이런 경향이 보였다' 정도로 해석하세요.",best:"귀여움과 가장 관련이 큰 특징",none:"관계 거의 없음",weak:"약한",mid:"보통",strong:"강한",pos:"양의 관계",neg:"음의 관계",score:"귀여움 점수",samp:"예시(연습용) 데이터로 만든 결과예요.",demoBtn:"예시 전체 보기",demoT:"예시 모드",demoS:"예시 개구리 8마리에 점을 미리 찍어 두고, 1~5점 별점으로 된 가짜 Google Forms 응답 36개(한국 18 · 일본 18)를 붙여넣어 뒀어요. ① 왼쪽 목록에서 개구리를 눌러 점 위치를 보세요 ② 위의 '결과 보기' 탭에서 '이대로 적용'을 누르세요 ③ 그래프와 결론을 확인하세요. 예시 데이터는 저장되지 않아요.",demoGo:"결과 보기로 가기",demoExit:"예시 끝내기",
 P:["왼쪽 눈 바깥 끝","왼쪽 눈 안쪽 끝","오른쪽 눈 안쪽 끝","오른쪽 눈 바깥 끝","얼굴 왼쪽 끝 (눈 높이)","얼굴 오른쪽 끝 (눈 높이)","입 왼쪽 꼬리","입 오른쪽 꼬리","입 가운데","머리 위쪽 끝 (두 눈 사이 가운데)","턱 아래쪽 끝 (가운데)"],
 M:{eye:["눈 크기 비율","눈 가로 길이 ÷ 얼굴 너비"],gap:["눈 사이 거리 비율","두 눈 중심 거리 ÷ 얼굴 너비"],mouth:["입 너비 비율","입꼬리 사이 거리 ÷ 얼굴 너비"],smile:["입꼬리 각도","+면 올라간 입(웃는 입), −면 처진 입"],low:["눈 위치","머리 끝~눈 높이 ÷ 얼굴 높이 (클수록 눈이 낮음)"],aspect:["얼굴 가로세로 비율","얼굴 너비 ÷ 얼굴 높이 (클수록 납작·넓적)"]}},
-ja:{fd:{g:"性別",a:"年代",c:"国籍",s:"シート"},all:"すべて",gv:{F:"女性",M:"男性",X:"回答しない"},cv:{KR:"韓国",JP:"日本"},ageL:"{v}代",fReset:"フィルター解除",fNote:"選んだグループの回答だけで計算しています",sheetT:"回答シートと連携",sheetHint:"Googleスプレッドシートで ファイル → 共有 → ウェブに公開 → 回答シート・CSV で公開したURLを入れてください。シートが複数あるときは1行に1つずつ入れてください。すべての回答を合わせて計算し、結果タブを開くたびに自動更新されます。",sheetN:"{i}つ目のシート",sheetGo:"今すぐ読み込む",remap:"質問のつなぎ直し",manual:"直接貼り付け／CSVファイルで取り込む",sheetLoading:"読み込み中…",sheetOk:"シート{s}件を合算・{n}匹の点数を更新・{t}",sheetMap:"下で質問とカエルを一度だけつないでください",sheetErr:"シートを読み込めませんでした。ウェブに公開したCSVのURLか確認してください",sheetNotCsv:"CSVではありません",login:"チームログイン",logout:"ログアウト",loginT:"チームログイン",loginHint:"点を打ったりアンケートを取り込んだりできるのはチームメンバーだけです。結果はログインなしで誰でも見られます。",email:"メール",pw:"パスワード",loginGo:"ログイン",close:"閉じる",loginFail:"メールかパスワードが違います",sync_view:"閲覧専用",tabM:"点を打つ",tabR:"結果を見る",tabE:"書き出し・バックアップ",hintM:"写真を追加して、右の順番どおりに顔へ点を打ちます。",toR:"結果を見る →",sync_local:"このブラウザだけに保存中",sync_ok:"チームの保存先と同期済み",sync_saving:"保存中…",sync_upload:"写真をアップロード中…",sync_err:"保存に失敗",del:"このカエルを削除",delSure:"{id}のカエルを削除しますか？",delCancel:"キャンセル",delConfirm:"削除",skipBtn:"見えない点をスキップ (X)",skipped:"見えない",corrNeedPairs:"指標ごとに、計測値と点数がそろったカエルが3匹以上必要です。",corrNoVariance:"比較できるすべての指標で計測値かかわいさの点数が一定のため、相関係数を計算できません。",fewC:"データ少なめ",proj:"日韓国際交流プロジェクト・カエルはなぜかわいいのか？",listT:"標本",title:"カエル顔計測ツール",sub:"写真に11個の点を打つと顔の比率を計算し、アンケートの点数との関係を表示します。",add:"写真を追加",sample:"練習用カエル",tipPhoto:"ファイル名がカエルのIDになります（例：F01.jpg → F01）。正面の写真ほど正確です。",emptyCv:"カエルの写真をアップロードしてください。",undo:"元に戻す (Z)",clear:"点をすべて消す",keys:"← → でカエルを移動・点はドラッグで動かせます",lrNote:"左右は写真を見る人から見た向きです。",anaTitle:"アンケート点数と比較",anaSub:"カエルごとのかわいさ点数（平均点または「かわいい」の割合）を入れると、各数値が点数とどれくらい一緒に動くか（相関係数 r、−1〜1）を計算します。",paste:"アンケート回答の取り込み",pasteHint:"Googleフォームの回答シートで全選択（Ctrl+A）→ コピーしてそのまま貼り付けてください。質問タイトルに[F01]などのIDがなければ、質問の順番でカエルをつなぐ表が出ます。1〜5点の回答は平均点、「かわいい／かわいくない」の回答は「かわいい」の割合（%）で計算します。",csvBtn:"CSVファイルを開く",imported:"{n}匹の点数を入れました",mapTitle:"質問とカエルをつなぐ",mapHint:"質問の順番にカエルのIDを入れておきました。違っていたら直してください。空にするとその質問は除外されます。",mapGo:"この内容で適用",apply:"適用",expTitle:"データの書き出し",csvHint:"コピーしてスプレッドシートに貼り付けられます。",copy:"コピー",copied:"コピーしました",backup:"点データのバックアップ（JSON）",backupHint:"友達に送ったり別のパソコンで続けたりするときはコピーしておいてください。受け取ったバックアップはここに貼り付けて読み込みを押します。",import:"バックアップを読み込む",loaded:"読み込みました",bad:"形式が正しくありません",next:"次の点：",done:"すべての点が完了！",move:"動かす点：",nophoto:"写真なし",need:"点数と計測がそろったカエルが3匹以上必要です。",few:"10匹未満なので偶然の可能性があります。「こういう傾向が見られた」くらいに解釈してください。",best:"かわいさと最も関係が大きい特徴",none:"ほぼ関係なし",weak:"弱い",mid:"中程度の",strong:"強い",pos:"正の関係",neg:"負の関係",score:"かわいさ点数（または%）",samp:"サンプル（練習用）データによる結果です。",demoBtn:"サンプルで全体を見る",demoT:"サンプルモード",demoS:"サンプルのカエル8匹に点を打っておき、架空のGoogleフォーム回答36件（韓国18・日本18）を貼り付けておきました。① 左のリストでカエルを押して点の位置を見てください ② 上の「結果を見る」タブで「この内容で適用」を押してください ③ グラフと結論を確認してください。サンプルデータは保存されません。",demoGo:"結果を見に行く",demoExit:"サンプルを終了",
+ja:{fEmpty:"アンケートの回答を読み込むとフィルターが使えます。",rankT:"かわいさランキング",rank:"順位",frog:"カエル",fSheet:"シート",all:"すべて",fReset:"フィルター解除",fNote:"選んだグループの回答だけで計算しています",sheetT:"回答シートと連携",sheetHint:"Googleスプレッドシートで ファイル → 共有 → ウェブに公開 → 回答シート・CSV で公開したURLを入れてください。シートが複数あるときは1行に1つずつ入れてください。すべての回答を合わせて計算し、結果タブを開くたびに自動更新されます。",sheetN:"{i}つ目のシート",sheetGo:"今すぐ読み込む",remap:"質問のつなぎ直し",manual:"直接貼り付け／CSVファイルで取り込む",sheetLoading:"読み込み中…",sheetOk:"シート{s}件を合算・{n}匹の点数を更新・{t}",sheetMap:"下で質問とカエルを一度だけつないでください",sheetErr:"シートを読み込めませんでした。ウェブに公開したCSVのURLか確認してください",sheetNotCsv:"CSVではありません",login:"チームログイン",logout:"ログアウト",loginT:"チームログイン",loginHint:"点を打ったりアンケートを取り込んだりできるのはチームメンバーだけです。結果はログインなしで誰でも見られます。",email:"メール",pw:"パスワード",loginGo:"ログイン",close:"閉じる",loginFail:"メールかパスワードが違います",sync_view:"閲覧専用",tabM:"点を打つ",tabR:"結果を見る",tabE:"書き出し・バックアップ",hintM:"写真を追加して、右の順番どおりに顔へ点を打ちます。",toR:"結果を見る →",sync_local:"このブラウザだけに保存中",sync_ok:"チームの保存先と同期済み",sync_saving:"保存中…",sync_upload:"写真をアップロード中…",sync_err:"保存に失敗",del:"このカエルを削除",delSure:"{id}のカエルを削除しますか？",delCancel:"キャンセル",delConfirm:"削除",skipBtn:"見えない点をスキップ (X)",skipped:"見えない",corrNeedPairs:"指標ごとに、計測値と点数がそろったカエルが3匹以上必要です。",corrNoVariance:"比較できるすべての指標で計測値かかわいさの点数が一定のため、相関係数を計算できません。",fewC:"データ少なめ",proj:"日韓国際交流プロジェクト・カエルはなぜかわいいのか？",listT:"標本",title:"カエル顔計測ツール",sub:"写真に11個の点を打つと顔の比率を計算し、アンケートの点数との関係を表示します。",add:"写真を追加",sample:"練習用カエル",tipPhoto:"ファイル名がカエルのIDになります（例：F01.jpg → F01）。正面の写真ほど正確です。",emptyCv:"カエルの写真をアップロードしてください。",undo:"元に戻す (Z)",clear:"点をすべて消す",keys:"← → でカエルを移動・点はドラッグで動かせます",lrNote:"左右は写真を見る人から見た向きです。",anaTitle:"アンケート点数と比較",anaSub:"カエルごとのかわいさ点数（1〜5点の平均）を入れると、各数値が点数とどれくらい一緒に動くか（相関係数 r、−1〜1）を計算します。",paste:"アンケート回答の取り込み",pasteHint:"Googleフォームの回答シートで全選択（Ctrl+A）→ コピーしてそのまま貼り付けてください。質問タイトルに[F01]などのIDがなければ、質問の順番でカエルをつなぐ表が出ます。1〜5点の星評価の質問だけを点数として計算し、性別・年齢層などの質問は結果のフィルターに使います。",csvBtn:"CSVファイルを開く",imported:"{n}匹の点数を入れました",mapTitle:"質問とカエルをつなぐ",mapHint:"質問の順番にカエルのIDを入れておきました。違っていたら直してください。空にするとその質問は除外されます。",mapGo:"この内容で適用",apply:"適用",expTitle:"データの書き出し",csvHint:"コピーしてスプレッドシートに貼り付けられます。",copy:"コピー",copied:"コピーしました",backup:"点データのバックアップ（JSON）",backupHint:"友達に送ったり別のパソコンで続けたりするときはコピーしておいてください。受け取ったバックアップはここに貼り付けて読み込みを押します。",import:"バックアップを読み込む",loaded:"読み込みました",bad:"形式が正しくありません",next:"次の点：",done:"すべての点が完了！",move:"動かす点：",nophoto:"写真なし",need:"点数と計測がそろったカエルが3匹以上必要です。",few:"10匹未満なので偶然の可能性があります。「こういう傾向が見られた」くらいに解釈してください。",best:"かわいさと最も関係が大きい特徴",none:"ほぼ関係なし",weak:"弱い",mid:"中程度の",strong:"強い",pos:"正の関係",neg:"負の関係",score:"かわいさ点数",samp:"サンプル（練習用）データによる結果です。",demoBtn:"サンプルで全体を見る",demoT:"サンプルモード",demoS:"サンプルのカエル8匹に点を打っておき、1〜5点の星評価による架空のGoogleフォーム回答36件（韓国18・日本18）を貼り付けておきました。① 左のリストでカエルを押して点の位置を見てください ② 上の「結果を見る」タブで「この内容で適用」を押してください ③ グラフと結論を確認してください。サンプルデータは保存されません。",demoGo:"結果を見に行く",demoExit:"サンプルを終了",
 P:["左目の外側の端","左目の内側の端","右目の内側の端","右目の外側の端","顔の左端（目の高さ）","顔の右端（目の高さ）","口の左端（口角）","口の右端（口角）","口の中央","頭の上の端（両目の間の中央）","あごの下の端（中央）"],
 M:{eye:["目の大きさ比率","目の横幅 ÷ 顔の幅"],gap:["目の間隔比率","両目の中心距離 ÷ 顔の幅"],mouth:["口の幅比率","口角の間の距離 ÷ 顔の幅"],smile:["口角の角度","+は上がった口（笑顔）、−は下がった口"],low:["目の位置","頭の端〜目の高さ ÷ 顔の高さ（大きいほど目が低い）"],aspect:["顔の縦横比","顔の幅 ÷ 顔の高さ（大きいほど横長）"]}}};
 const PC=["#f2c230","#f2c230","#f2c230","#f2c230","#7cc8f0","#7cc8f0","#e8587a","#e8587a","#e8587a","#b58cf0","#b58cf0"];const NP=11;
 const MK=["eye","gap","mouth","smile","low","aspect"];
 const KEY="frogmeter.v1";
-const FL={g:"",a:"",c:"",s:""};let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
+const FL={};let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const t=k=>T[lang][k];
@@ -86,15 +130,22 @@ function hit(pt){const img=imgs[cur],sc=$("cv").getBoundingClientRect().width/im
 const firstEmpty=()=>{const p=S.frogs[cur].points;for(let i=0;i<NP;i++)if(!p[i])return i;return NP};
 function select(id){cur=id;nextIdx=cur?firstEmpty():0;hover=null;renderList();renderSteps();fit()}
 function renderAna(){
-  const opts={g:new Set,a:new Set,c:new Set,s:new Set};S.order.forEach(id=>Object.keys(S.frogs[id].groups||{}).forEach(k=>k.split("|").forEach(p=>{const[d,v]=p.split(":");if(v!=="?"&&opts[d])opts[d].add(v)})));
-  Object.keys(FL).forEach(d=>{if(FL[d]&&!opts[d].has(FL[d]))FL[d]=""});const active=Object.values(FL).some(Boolean);
-  const fscore=f=>{if(!active)return f.score;let sm=0,n=0;Object.entries(f.groups||{}).forEach(([k,[x,c]])=>{if(k.split("|").every(p=>{const[d,v]=p.split(":");return!FL[d]||FL[d]===v})){sm+=x;n+=c}});return n?Math.round(sm/n*100)/100:null};
-  const lbl=(d,v)=>d==="g"?t("gv")[v]||v:d==="a"?t("ageL").replace("{v}",v):d==="s"?t("sheetN").replace("{i}",v):d==="c"?(t("cv")[v]||v):v;
-  const dims=["g","a","c","s"].filter(d=>opts[d].size>1||(d!=="s"&&opts[d].size>0));
-  $("flt").innerHTML=dims.length?dims.map(d=>`<label><span>${esc(t("fd")[d])}</span><select data-fd="${d}"><option value="">${esc(t("all"))}</option>${[...opts[d]].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true})).map(v=>`<option value="${esc(v)}"${FL[d]===v?" selected":""}>${esc(lbl(d,v))}</option>`).join("")}</select></label>`).join("")+(active?`<button id="fReset">${esc(t("fReset"))}</button>`:""):"";
+  const fkeys=[...SURVEY_DIMS.map(D=>D.key),"sheet"],opts={};fkeys.forEach(k=>opts[k]=new Set);
+  S.order.forEach(id=>gRows(S.frogs[id].groups).forEach(r=>fkeys.forEach(k=>{if(r.d[k]!=null&&r.d[k]!=="")opts[k].add(String(r.d[k]))})));
+  Object.keys(FL).forEach(k=>{if(FL[k]&&!(opts[k]&&opts[k].has(FL[k])))FL[k]=""});const act=Object.entries(FL).filter(e=>e[1]),active=act.length>0;
+  const fscore=f=>{if(!active)return f.score;let sm=0,n=0;gRows(f.groups).forEach(r=>{if(act.every(([k,v])=>r.d[k]!=null&&String(r.d[k])===v)){sm+=r.s;n+=r.n}});return n?Math.round(sm/n*100)/100:null};
+  const lbl=(k,v)=>k==="sheet"?t("sheetN").replace("{i}",v):dimLabel(dimOf(k),v);
+  const fname=k=>k==="sheet"?t("fSheet"):(dimOf(k).name||{})[lang]||(dimOf(k).name||{}).ko||k;
+  const dims=fkeys.filter(k=>opts[k].size>(k==="sheet"?1:0));
+  $("flt").innerHTML=dims.length?dims.map(k=>`<label><span>${esc(fname(k))}</span><select data-fd="${esc(k)}"><option value="">${esc(t("all"))}</option>${sortOpts(k,[...opts[k]]).map(v=>`<option value="${esc(v)}"${FL[k]===v?" selected":""}>${esc(lbl(k,v))}</option>`).join("")}</select></label>`).join("")+(active?`<button id="fReset">${esc(t("fReset"))}</button>`:""):
+    SURVEY_DIMS.map(D=>`<label><span>${esc(fname(D.key))}</span><select disabled><option>${esc(t("all"))}</option></select></label>`).join("")+`<p class="mute">${esc(t("fEmpty"))}</p>`;
   const rows=S.order.map(id=>({id,m:metrics(S.frogs[id].points),s:fscore(S.frogs[id])}));
-  const fNote=active?`<small>${esc(t("fNote"))}: ${Object.entries(FL).filter(e=>e[1]).map(([d,v])=>esc(lbl(d,v))).join(" · ")}</small>`:"";
-  $("tbl").innerHTML=`<tr><th>ID</th>${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}<th>${esc(t("score"))}</th></tr>`+rows.map(r=>`<tr><td>${esc(r.id)}</td>${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}${canEdit()&&!active?`<td><input type="number" step="any" data-sid="${esc(r.id)}" value="${r.s??""}" aria-label="${esc(r.id)} ${esc(t("score"))}"></td>`:`<td>${r.s??"–"}</td>`}</tr>`).join("");
+  const fNote=active?`<small>${esc(t("fNote"))}: ${act.map(([k,v])=>esc(fname(k)+" "+lbl(k,v))).join(" · ")}</small>`:"";
+  const has=r=>r.s!=null&&!isNaN(r.s),ranked=[...rows].sort((a,b)=>has(a)&&has(b)?b.s-a.s:has(b)-has(a));
+  const rankOf=r=>has(r)?1+rows.filter(o=>has(o)&&+o.s>+r.s).length:null;   // 동점이면 같은 순위
+  const photoOf=id=>imgs[id]?imgs[id].src:S.frogs[id].photo?photoUrl(S.frogs[id].photo):"";
+  const thumb=id=>{const u=photoOf(id);return u?`<img class="thumb" src="${esc(u)}" alt="${esc(id)}" crossorigin="anonymous" loading="lazy" width="112" height="84">`:`<span class="thumb none">${esc(id)}<br>${esc(t("nophoto"))}</span>`};
+  $("tbl").innerHTML=`<tr><th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th><th>${esc(t("score"))}</th>${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}</tr>`+ranked.map(r=>{const n=rankOf(r);return`<tr><td class="rank${n&&n<=3?" podium":""}">${n??"–"}</td><td class="who">${thumb(r.id)}</td>${canEdit()&&!active?`<td><input type="number" step="any" data-sid="${esc(r.id)}" value="${r.s??""}" aria-label="${esc(r.id)} ${esc(t("score"))}"></td>`:`<td class="pt">${r.s??"–"}</td>`}${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}</tr>`}).join("");
   const ok=rows.filter(r=>r.m&&r.s!=null&&!isNaN(r.s));
   const res=MK.map(k=>{const okk=ok.filter(r=>r.m[k]!=null),xs=okk.map(r=>r.m[k]),ys=okk.map(r=>r.s),n=xs.length;if(n<3)return{k,r:null,xs,ys,ids:okk.map(r=>r.id)};
     const mx=xs.reduce((a,b)=>a+b)/n,my=ys.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;xs.forEach((v,i)=>{sxy+=(v-mx)*(ys[i]-my);sxx+=(v-mx)**2;syy+=(ys[i]-my)**2});
@@ -155,9 +206,10 @@ $("demoBtn").onclick=()=>{
   demoMode=true;S={frogs:{},order:[]};imgs={};
   DEMO.forEach(([id,e,sm,ey,ry,c])=>{imgs[id]=genFrog(e,sm,c,ey,ry);fr(id).points=demoPts(e,sm,ey,ry)});
   const r=rng(7),ps=DEMO.map(([id])=>{const m=metrics(S.frogs[id].points);return 1/(1+Math.exp(-(14*(m.eye-.25)+.07*m.smile)))});
-  const q="이 개구리는 귀엽다고 생각하나요? / このカエルはかわいいと思いますか？";
-  const lines=[["타임스탬프","국적 / 国籍",...DEMO.map(()=>q)].join("\t")];
-  for(let i=0;i<36;i++){const kr=i%2===0;lines.push([`2026. 12. ${10+i%3} 오후 ${1+i%5}:${String(10+i).padStart(2,"0")}:00`,kr?"한국":"日本",...ps.map(p=>r()<p?(kr?"귀엽다":"かわいい"):(kr?"귀엽지 않다":"かわいくない"))].join("\t"))}
+  const q="どれくらいかわいいと感じますか？ / 얼마나 귀엽다고 느끼나요?";
+  const lines=[["타임스탬프","性別を教えてください / 성별을 알려주세요","年齢層を教えてください / 나이대를 알려주세요","あなたはカエルが好きですか？ / 개구리를 좋아하나요?",...DEMO.map(()=>q)].join("\t")];
+  const GD=[["여성","女性"],["남성","男性"]],AG=[["10대","10代"],["20대","20代"],["40대","40代"]],LK=[["매우 좋아한다","とても好き"],["좋아한다","好き"],["보통이다","どちらでもない"],["싫어한다","苦手"]];
+  for(let i=0;i<36;i++){const kr=i%2===0?0:1,lk=i%4;lines.push([`2026. 12. ${10+i%3} 오후 ${1+i%5}:${String(10+i).padStart(2,"0")}:00`,GD[(i>>1)%2][kr],AG[i%3][kr],LK[lk][kr],...ps.map(p=>Math.max(1,Math.min(5,Math.round(1+4*p+(r()-.5)*2-lk*.4))))].join("\t"))}
   $("paste").value=lines.join("\n");$("demoBar").hidden=false;
   const go=()=>{select("F01");importScores($("paste").value)};imgs.F01.complete?go():imgs.F01.onload=go;
   if(location.hash!=="#measure")location.hash="#measure";scrollTo({top:0,behavior:"smooth"});
@@ -261,23 +313,37 @@ function parseTable(txt){
   if(f!==""||row.length){row.push(f);rows.push(row)}
   return rows.filter(r=>r.some(v=>v.trim()!==""));
 }
-const NEG=/않|아니|별로|ない|いいえ|\bno\b/i,POS=/귀엽|귀여|예|네|かわい|可愛|はい|\byes\b/i;
-function val(v){v=(v||"").trim();if(!v)return null;const n=parseFloat(v);if(/^-?\d+(\.\d+)?$/.test(v)&&n>=0&&n<=10)return{n,b:false};if(NEG.test(v))return{n:0,b:true};if(POS.test(v))return{n:1,b:true};return null}
-function colAgg(rows,c){const vs=rows.slice(1).map(r=>val(r[c])).filter(Boolean);if(!vs.length)return null;const bin=vs.filter(v=>v.b).length>vs.length/2,use=vs.filter(v=>v.b===bin);return{sum:use.reduce((a,v)=>a+v.n,0)*(bin?100:1),n:use.length}}
-function colScore(rows,c){const a=colAgg(rows,c);return a?{score:Math.round(a.sum/a.n*100)/100,votes:a.n}:null}
-const DIMS={g:/성별|性別|gender|sex/i,a:/나이|연령|年齢|年代|\bage\b/i,c:/국적|国籍|나라|country|학교|学校/i};
-function normDim(k,v){v=(v||"").trim();if(!v)return"?";
-  if(k==="g")return/여|女|female|woman/i.test(v)?"F":/남|男|male|\bman\b/i.test(v)?"M":"X";
-  if(k==="a"){const m=v.match(/(\d+)/);return m?m[1]:"?"}
-  if(k==="c")return/한국|韓国|korea|^kr$/i.test(v)?"KR":/일본|日本|japan|^jp$/i.test(v)?"JP":v.slice(0,16);return v}
-function aggRows(rows,pairs,src,agg){const dc={};
-  Object.keys(DIMS).forEach(k=>{const c=rows[0].findIndex((h,i)=>DIMS[k].test(h)&&!pairs.some(p=>p.c===i));if(c>=0)dc[k]=c});
-  pairs.forEach(({id,c})=>{const vs=rows.slice(1).map(r=>val(r[c])).filter(Boolean);if(!vs.length)return;const bin=vs.filter(v=>v.b).length>vs.length/2;
-    rows.slice(1).forEach(r=>{const v=val(r[c]);if(!v||v.b!==bin)return;const x=v.n*(bin?100:1);
-      const key=["g","a","c"].map(k=>k+":"+(k in dc?normDim(k,r[dc[k]]):"?")).join("|")+"|s:"+src;
-      const g=agg[id]||(agg[id]={sum:0,n:0,gr:{}});g.sum+=x;g.n++;const q=g.gr[key]||(g.gr[key]=[0,0]);q[0]+=x;q[1]++})})}
-function applyAgg(agg){let n=0;Object.entries(agg).forEach(([id,g])=>{const f=fr(id);f.score=Math.round(g.sum/g.n*100)/100;f.votes=g.n;f.groups=g.gr;n++});return n}
-const candCols=rows=>rows[0].map((h,c)=>({h,c})).filter(({h,c})=>{if(/타임스탬프|timestamp|タイムスタンプ|이메일|e-?mail|メール/i.test(h))return false;const vs=rows.slice(1).map(r=>(r[c]||"").trim()).filter(Boolean);return vs.length&&vs.filter(v=>val(v)).length>=vs.length*.6});
+/* 점수 질문: 빈칸이 아닌 답의 80% 이상이 1~5 정수인 열만. 1~5가 아닌 답은 계산에서 빠져요. */
+const toAscii=v=>String(v??"").replace(/[０-９．]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).trim();
+function val(v){v=toAscii(v);return/^[1-5](\.0+)?$/.test(v)?Math.round(+v):null}
+function isScoreCol(rows,c){const vs=rows.slice(1).map(r=>toAscii(r[c])).filter(Boolean);return vs.length>0&&vs.filter(v=>val(v)!=null).length>=vs.length*.8}
+const SKIP_COL=/타임스탬프|timestamp|タイムスタンプ|이메일|e-?mail|メール/i;
+const dimOf=k=>SURVEY_DIMS.find(D=>D.key===k)||{key:k,values:[]};
+/* 질문 제목으로 필터 열 찾기: SURVEY_DIMS 순서대로, 한 열은 한 질문에만 */
+function findDims(head){const dc={},used=new Set;SURVEY_DIMS.forEach(D=>{const c=head.findIndex((h,i)=>!used.has(i)&&!SKIP_COL.test(h||"")&&D.q.test(h||""));if(c>=0){dc[D.key]=c;used.add(c)}});return dc}
+function normAns(D,v){v=String(v??"").replace(/\s+/g," ").trim();if(!v)return null;const r=(D.values||[]).find(x=>x.m.test(v));return r?r.v:v.slice(0,60)}
+function dimLabel(D,v){const r=(D.values||[]).find(x=>x.v===v);return r?(r[lang]||r.ko||v):v}
+function sortOpts(k,vs){const D=k==="sheet"?null:dimOf(k),ord=D?(D.order||(D.values||[]).map(x=>x.v)):[],ix=v=>{const i=ord.indexOf(v);return i<0?1e9:i};
+  return vs.sort((a,b)=>ix(a)-ix(b)||a.localeCompare(b,undefined,{numeric:true}))}
+/* 표의 열 나누기: 필터 열(dc), 점수 질문 후보(cand), 제목에 [ID]가 있는 점수 열(ided) */
+function analyze(rows){const head=rows[0]||[],dc=findDims(head),dcols=new Set(Object.values(dc));
+  const cand=head.map((h,c)=>({h,c})).filter(({h,c})=>!dcols.has(c)&&!SKIP_COL.test(h||"")&&isScoreCol(rows,c));
+  const ided=cand.map(({h,c})=>{const m=(h||"").match(/\[([^\]]+)\]/);return m?{id:m[1].trim(),c}:null}).filter(Boolean);
+  return{dc,cand,ided}}
+/* groups(jsonb) 형식: {v:2,rows:[{d:{gender:"F",age:"10",…,sheet:1},s:점수합계,n:응답수}]}
+   예전 형식 {"g:F|a:10|c:KR|s:1":[합계,개수]} 도 읽을 수 있어요 (시트를 다시 불러오면 새 형식으로 저장돼요). */
+const OLDK={g:"gender",a:"age",c:"country",s:"sheet"};
+function gRows(g){try{if(!g||typeof g!=="object")return[];
+  if(Array.isArray(g.rows))return g.rows.filter(r=>r&&r.d&&typeof r.d==="object"&&isFinite(r.s)&&r.n>0);
+  if(Array.isArray(g))return[];
+  return Object.entries(g).map(([k,v])=>{if(!Array.isArray(v)||v.length<2)return null;const d={};
+    String(k).split("|").forEach(p=>{const i=p.indexOf(":");if(i<0)return;const a=OLDK[p.slice(0,i)],b=p.slice(i+1);if(a&&b&&b!=="?")d[a]=b});
+    return{d,s:+v[0]||0,n:+v[1]||0}}).filter(r=>r&&r.n>0)}catch(e){return[]}}
+function aggRows(rows,pairs,src,agg){const dc=findDims(rows[0]||[]);
+  pairs.forEach(({id,c})=>{rows.slice(1).forEach(r=>{const x=val(r[c]);if(x==null)return;const d={};
+    SURVEY_DIMS.forEach(D=>{if(D.key in dc){const a=normAns(D,r[dc[D.key]]);if(a!=null)d[D.key]=a}});d.sheet=src;
+    const key=JSON.stringify(d),g=agg[id]||(agg[id]={sum:0,n:0,gr:{}});g.sum+=x;g.n++;const q=g.gr[key]||(g.gr[key]={d,s:0,n:0});q.s+=x;q.n++})})}
+function applyAgg(agg){let n=0;Object.entries(agg).forEach(([id,g])=>{const f=fr(id);f.score=Math.round(g.sum/g.n*100)/100;f.votes=g.n;f.groups={v:2,rows:Object.values(g.gr)};n++});return n}
 let pending=null;
 const MAPKEY=KEY+".map",URLKEY=KEY+".sheet";let lastSheet=0;
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
@@ -289,10 +355,10 @@ function showMap(rows,cand,key,after,label){const ids=S.order.filter(id=>!id.sta
   $("map").scrollIntoView({behavior:"smooth",block:"nearest"})}
 function importScores(txt){
   const rows=parseTable(txt);if(!rows.length)return 0;$("map").innerHTML="";pending=null;
-  const head=rows[0],cols=head.map(h=>{const m=h.match(/\[([^\]]+)\]/);return m?m[1].trim():null});
+  const head=rows[0],{cand,ided}=analyze(rows);
   let n=0;
-  if(cols.some(Boolean)){const agg={};aggRows(rows,cols.map((id,c)=>id?{id,c}:null).filter(Boolean),1,agg);n=applyAgg(agg)}
-  else if(rows.length>1&&head.length>2){const cand=candCols(rows);if(!cand.length)return 0;showMap(rows,cand,null,null);return -1}
+  if(ided.length){const agg={};aggRows(rows,ided,1,agg);n=applyAgg(agg)}
+  else if(rows.length>1&&head.length>2){if(!cand.length)return 0;showMap(rows,cand,null,null);return -1}
   else rows.forEach(r=>{if(r.length<2)return;const id=r[0].trim(),v=parseFloat(r[1]);if(id&&!isNaN(v)){fr(id).score=v;n++}});
   save();renderAll();return n;
 }
@@ -312,9 +378,9 @@ async function loadSheet(force){const urls=sheetList();if(!urls.length||!canEdit
     try{const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);tx=await r.text();if(/^\s*<!doctype|^\s*<html/i.test(tx))throw new Error(t("sheetNotCsv"))}
     catch(e){$("smsg").textContent=t("sheetErr")+" ("+lb+": "+e.message+")";return}
     const rows=parseTable(tx);if(rows.length<2)continue;
-    const cols=rows[0].map(h=>{const m=h.match(/\[([^\]]+)\]/);return m?m[1].trim():null});let pairs;
-    if(cols.some(Boolean))pairs=cols.map((id,c)=>id?{id,c}:null).filter(Boolean);
-    else{const cand=candCols(rows),mk=MAPKEY+":"+u,sv=ld(mk);
+    const {cand,ided}=analyze(rows);let pairs;
+    if(ided.length)pairs=ided;
+    else{const mk=MAPKEY+":"+u,sv=ld(mk);
       if(!cand.length)continue;
       if(!sv||sv.length!==cand.length){showMap(rows,cand,mk,()=>loadSheet(true),lb);$("smsg").textContent=t("sheetMap")+" ("+lb+")";return}
       pairs=cand.map(({c},k)=>sv[k]?{id:sv[k],c}:null).filter(Boolean)}
