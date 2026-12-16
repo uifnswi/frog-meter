@@ -84,9 +84,14 @@ body.viewer .edit-only{display:none!important}
 .lgrid input{min-height:44px;padding:0 12px}
 
 /* tabs */
-.tabs{position:sticky;top:0;z-index:5;margin-top:24px;background:color-mix(in srgb,var(--paper) 88%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-.tabs .wrap{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
-.tabs a{flex:none;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 6px;margin-right:14px;color:var(--mute);text-decoration:none;font-weight:600;font-size:15.5px;border-bottom:2px solid transparent;margin-bottom:-1px}
+html{--tabs-height:57px;scroll-padding-top:var(--tabs-height)}
+body{padding-top:var(--tabs-height)}
+.tabs{position:fixed;inset:0 0 auto;z-index:5;height:var(--tabs-height);background:var(--paper);border-bottom:1px solid var(--line)}
+.tabs .wrap{display:flex;gap:8px;height:100%}
+.tabs a{display:flex;align-items:center;gap:10px;padding:0 6px;color:var(--mute);text-decoration:none;font-weight:600;font-size:15.5px;line-height:1.25;border-bottom:2px solid transparent}
+.tabs a span{overflow-wrap:anywhere}
+.tabs a b{flex:none}
+@media(max-width:420px){.tabs .wrap{gap:4px}.tabs a{gap:4px;padding-inline:4px;font-size:14px}}
 .tabs a:hover{color:var(--ink)}
 .tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--leaf)}
 .tabs b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--sunk);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -154,7 +159,7 @@ body.viewer .tabs a[href="#results"] b{display:none}
 @media(max-width:680px){.tool{grid-template-columns:minmax(0,1fr);gap:24px}.stage{min-height:300px;padding:10px}}
 .sample-nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:8px;text-align:center}
 .sample-nav span{overflow-wrap:anywhere}
-.measure-work #nextLbl{scroll-margin-top:64px}
+.measure-work #nextLbl{scroll-margin-top:7px}
 .measure-details summary::before{content:"▸";margin-inline-end:8px}
 .measure-details[open] summary::before{content:"▾"}
 .touch-hint{display:none}

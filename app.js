@@ -64,14 +64,14 @@ Object.assign(T.ko,{
   prevSample:"이전",nextSample:"다음",pointOrder:"점 순서 · 위치 수정",
   touchPlace:"위치를 맞춘 뒤 손을 떼면 점이 찍혀요.",
   touchZoom:"두 손가락으로 확대·이동 · 화면 스크롤은 사진 바깥에서",
-  touchEdit:"옮길 점을 목록에서 선택하고 사진에서 새 위치를 짚으세요."
+  touchEdit:"사진이나 목록에서 점을 선택한 뒤 새 위치를 짚으세요. 사진 위의 점은 바로 끌어서 옮길 수도 있어요."
 });
 Object.assign(T.ja,{
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
   prevSample:"前へ",nextSample:"次へ",pointOrder:"点の順番・位置の修正",
   touchPlace:"位置を合わせて指を離すと点が確定します。",
   touchZoom:"2本指で拡大・移動。ページのスクロールは写真の外側で。",
-  touchEdit:"動かす点をリストで選び、写真の新しい位置に触れてください。"
+  touchEdit:"写真かリストで点を選び、新しい位置に触れてください。写真上の点を直接ドラッグすることもできます。"
 });
 const FL={};let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
 const $=id=>document.getElementById(id);
@@ -174,7 +174,7 @@ function toImg(e){
   const fy=Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));
   return{x:V.x+fx*img.width/V.z,y:V.y+fy*img.height/V.z};
 }
-function hit(pt){const img=imgs[cur],sc=$("cv").getBoundingClientRect().width/img.width*V.z,p=S.frogs[cur].points;let best=-1,bd=16;p.forEach((v,i)=>{if(!v||v.skip)return;const d=Math.hypot(v.x-pt.x,v.y-pt.y)*sc;if(d<bd){bd=d;best=i}});return best}
+function hit(pt,radius=16){const img=imgs[cur],sc=$("cv").getBoundingClientRect().width/img.width*V.z,p=S.frogs[cur].points;let best=-1,bd=radius;p.forEach((v,i)=>{if(!v||v.skip)return;const d=Math.hypot(v.x-pt.x,v.y-pt.y)*sc;if(d<bd){bd=d;best=i}});return best}
 const firstEmpty=()=>{const p=S.frogs[cur].points;for(let i=0;i<NP;i++)if(!p[i])return i;return NP};
 function select(id){cur=id;nextIdx=cur?firstEmpty():0;hover=null;renderList();renderSteps();fit()}
 function renderAna(){
@@ -270,7 +270,7 @@ function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slic
   document.querySelectorAll("[data-view]").forEach(e=>{e.hidden=e.dataset.view!==v});
   document.querySelectorAll(".tabs a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+v?"page":"false"));
   if(v==="measure")requestAnimationFrame(fit);if(v!=="measure")renderAna();if(v==="results"&&typeof loadSheet==="function")loadSheet(false);
-  const tb=document.querySelector(".tabs");if(tb&&scrollY>tb.offsetTop)scrollTo({top:tb.offsetTop});}
+  if($("viewStart").getBoundingClientRect().top<document.querySelector(".tabs").offsetHeight)$("viewStart").scrollIntoView({block:"start"});}
 addEventListener("hashchange",route);
 $("demoExit").onclick=()=>{setTimeout(pull,50);demoMode=false;try{S=JSON.parse(before)}catch(e){S={frogs:{},order:[]}}imgs=imgsBefore||{};before=null;$("demoBar").hidden=true;$("paste").value="";$("map").innerHTML="";$("pmsg").textContent="";select(S.order[0]||null);renderAll()};
 
@@ -378,12 +378,13 @@ cv.addEventListener("pointerdown",e=>{
   if(pinch)return;
   if(V.z>1&&(hand||space)){pan=true;hover=null;draw();return}
   const touch=e.pointerType!=="mouse";
-  const point=toImg(e),existing=touch?-1:hit(point);
+  const point=toImg(e),existing=hit(point,touch?10:16);
   const index=existing>=0?existing:nextIdx;
   if(index>=NP)return;
   const points=S.frogs[cur].points;
   const advance=index===nextIdx;
-  placement={pointerId:e.pointerId,id:cur,points,image:imgs[cur],index,point:advance?point:points[index],touch,advance};
+  placement={pointerId:e.pointerId,id:cur,points,image:imgs[cur],index,point:existing<0?point:points[index],touch,advance,
+    selectOnTap:existing>=0,startX:e.clientX,startY:e.clientY,moved:false};
   dragI=index;
   draw();
 });
@@ -402,7 +403,10 @@ cv.addEventListener("pointermove",e=>{
     return;
   }
   if(pan){if(q)panBy(dx,dy);return}
-  if(placement?.pointerId===e.pointerId&&placement.id===cur)placement.point=toImg(e);
+  if(placement?.pointerId===e.pointerId&&placement.id===cur){
+    if(Math.hypot(e.clientX-placement.startX,e.clientY-placement.startY)>=5)placement.moved=true;
+    if(!placement.selectOnTap||placement.moved)placement.point=toImg(e);
+  }
   else hover=e.pointerType==="mouse"&&!(V.z>1&&(hand||space))?toImg(e):null;
   draw();
 });
@@ -418,9 +422,15 @@ function endPointer(e,commit){
   placement=null;dragI=-1;
   hover=e.pointerType==="mouse"&&cur&&imgs[cur]&&!(V.z>1&&(hand||space))?toImg(e):null;
   if(commit&&pending&&pending.id===cur&&pending.points===S.frogs[cur]?.points&&pending.image===imgs[cur]){
-    pending.points[pending.index]=pending.touch?toImg(e):pending.point;
-    if(pending.advance&&nextIdx===pending.index)nextIdx=firstEmpty();
-    save();renderSteps();renderList();renderAna();
+    const moved=pending.moved||Math.hypot(e.clientX-pending.startX,e.clientY-pending.startY)>=5;
+    if(pending.selectOnTap&&!moved){
+      nextIdx=pending.index;
+      renderSteps();
+    }else{
+      pending.points[pending.index]=pending.touch?toImg(e):pending.point;
+      if(pending.advance&&nextIdx===pending.index)nextIdx=firstEmpty();
+      save();renderSteps();renderList();renderAna();
+    }
   }
   draw();
 }

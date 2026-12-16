@@ -12,6 +12,12 @@
 </head>
 <body>
 
+<nav class="tabs" aria-label="views"><div class="wrap">
+  <a href="#measure" class="edit-only"><b>1</b><span data-i="tabM">점 찍기</span></a>
+  <a href="#results"><b>2</b><span data-i="tabR">결과 보기</span></a>
+  <a href="#export" class="edit-only"><b>3</b><span data-i="tabE">내보내기 · 백업</span></a>
+</div></nav>
+
 <header class="wrap">
   <div class="top">
     <span class="tl"><span data-i="proj">한일 국제교류 프로젝트 · 개구리는 왜 귀여울까?</span><span id="sync" class="sync"></span><button id="authBtn" class="auth" hidden></button></span>
@@ -64,11 +70,7 @@
   </form>
 </dialog>
 
-<nav class="tabs" aria-label="views"><div class="wrap">
-  <a href="#measure" class="edit-only"><b>1</b><span data-i="tabM">점 찍기</span></a>
-  <a href="#results"><b>2</b><span data-i="tabR">결과 보기</span></a>
-  <a href="#export" class="edit-only"><b>3</b><span data-i="tabE">내보내기 · 백업</span></a>
-</div></nav>
+<div id="viewStart"></div>
 <div class="wrap edit-only"><div id="demoBar" hidden><b data-i="demoT">예시 모드</b><p data-i="demoS"></p><div class="bar" style="margin:0"><button id="demoGo" class="pri" data-i="demoGo">결과 보기로 가기</button><button id="demoExit" data-i="demoExit">예시 끝내기</button></div></div></div>
 
 <div class="wrap" data-view="measure"><p class="vhint" data-i="hintM">사진을 추가하고, 오른쪽 순서대로 얼굴에 점을 찍어요.</p></div>
