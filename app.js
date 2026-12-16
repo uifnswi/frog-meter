@@ -59,6 +59,20 @@ M:{eye:["目の大きさ比率","目の横幅 ÷ 顔の幅"],gap:["目の間隔�
 const PC=["#f2c230","#f2c230","#f2c230","#f2c230","#7cc8f0","#7cc8f0","#e8587a","#e8587a","#e8587a","#b58cf0","#b58cf0"];const NP=11;
 const MK=["eye","gap","mouth","smile","low","aspect"];
 const KEY="frogmeter.v1";
+Object.assign(T.ko,{
+  hintM:"사진을 추가하고 안내에 따라 얼굴에 점을 찍어요.",
+  prevSample:"이전",nextSample:"다음",pointOrder:"점 순서 · 위치 수정",
+  touchPlace:"위치를 맞춘 뒤 손을 떼면 점이 찍혀요.",
+  touchZoom:"두 손가락으로 확대·이동 · 화면 스크롤은 사진 바깥에서",
+  touchEdit:"옮길 점을 목록에서 선택하고 사진에서 새 위치를 짚으세요."
+});
+Object.assign(T.ja,{
+  hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
+  prevSample:"前へ",nextSample:"次へ",pointOrder:"点の順番・位置の修正",
+  touchPlace:"位置を合わせて指を離すと点が確定します。",
+  touchZoom:"2本指で拡大・移動。ページのスクロールは写真の外側で。",
+  touchEdit:"動かす点をリストで選び、写真の新しい位置に触れてください。"
+});
 const FL={};let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -90,14 +104,18 @@ function applyLang(){setTimeout(()=>{setSync(syncS,syncX);const a=$("authBtn");i
   renderAll();
 }
 function renderList(){
+  const index=S.order.indexOf(cur);
+  $("samplePosition").textContent=index<0?"":`${cur} (${index+1}/${S.order.length})`;
+  $("prevSample").disabled=index<=0;
+  $("nextSample").disabled=index<0||index>=S.order.length-1;
   $("list").innerHTML=S.order.map(id=>{const n=S.frogs[id].points.filter(Boolean).length;return `<button class="fr${imgs[id]?"":" nophoto"}" data-id="${esc(id)}" aria-current="${id===cur}"><span>${esc(id)}</span><small>${imgs[id]?n+"/"+NP:t("nophoto")}</small></button>`}).join("");
 }
 function renderSteps(){
   const p=cur?S.frogs[cur].points:[];
   $("steps").innerHTML=t("P").map((n,i)=>`<li class="${p[i]?"ok":""}${p[i]&&p[i].skip?" sk":""}"><button data-k="${i}" aria-current="${cur&&i===nextIdx}"><span class="dot" style="background:${PC[i]};color:${PC[i]}"><b style="color:#13261b">${i+1}</b></span>${esc(n)}${p[i]&&p[i].skip?` <em>· ${esc(t("skipped"))}</em>`:""}</button></li>`).join("");
-  const all=p.filter(Boolean).length===NP;
-  $("nextLbl").textContent=!cur?"":(all&&!p[nextIdx]?t("done"):(p[nextIdx]?t("move"):t("next"))+t("P")[nextIdx]);
-  if(all&&nextIdx>=NP)$("nextLbl").textContent=t("done");
+  $("nextLbl").hidden=!cur;
+  $("nextLbl").textContent=!cur?"":nextIdx>=NP?t("done"):
+    `${nextIdx+1}/${NP} · ${p[nextIdx]?t("move"):""}${t("P")[nextIdx]}`;
   const m=cur&&metrics(p);
   $("mt").innerHTML=MK.map(k=>`<span>${esc(t("M")[k][0])}</span><i></i><b>${m?fmt(k,m[k]):"–"}</b>`).join("");
   $("skip").disabled=!cur||nextIdx>=NP;
@@ -131,12 +149,31 @@ function draw(){
   const line=(i,j,c,dash)=>{const a=P(i),b=P(j);if(!a||!b)return;x.setLineDash(dash?[8*r,6*r]:[]);x.strokeStyle=c;x.lineWidth=2.5*r;x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke()};
   line(0,1,PC[0]);line(2,3,PC[0]);line(4,5,PC[4],1);line(6,8,PC[6]);line(8,7,PC[6]);line(9,10,PC[9],1);x.setLineDash([]);
   p.forEach((v,i)=>{if(!v||v.skip)return;const [a,b]=P(i);x.fillStyle=PC[i];x.strokeStyle="#13261b";x.lineWidth=2*r;x.beginPath();x.arc(a,b,9*r,0,7);x.fill();x.stroke();x.fillStyle="#13261b";x.font=`700 ${11*r}px sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText(i+1,a,b+.5)});
-  if(hover){const R=70*r,z=3,hx=(hover.x-V.x)*sc,cx=hx<cv.width/2?cv.width-R-10*r:R+10*r,cy=R+10*r;
-    x.save();x.beginPath();x.arc(cx,cy,R,0,7);x.clip();x.drawImage(img,hover.x-R/z/sc,hover.y-R/z/sc,2*R/z/sc,2*R/z/sc,cx-R,cy-R,2*R,2*R);
+  const selected=P(nextIdx);
+  if(selected){x.strokeStyle="#fff";x.lineWidth=3*r;x.beginPath();x.arc(...selected,13*r,0,7);x.stroke();
+    x.strokeStyle="#13261b";x.lineWidth=1.5*r;x.beginPath();x.arc(...selected,15*r,0,7);x.stroke()}
+  const preview=placement&&placement.id===cur?placement:null;
+  if(preview){
+    const {x:px,y:py}=preview.point;
+    x.fillStyle=PC[preview.index];x.strokeStyle="#13261b";x.lineWidth=2*r;
+    x.beginPath();x.arc((px-V.x)*sc,(py-V.y)*sc,7*r,0,7);x.fill();x.stroke();
+  }
+  const aim=preview?.point||hover;
+  if(aim){const R=Math.min(70*r,cv.width/4,cv.height/4),z=3,hx=(aim.x-V.x)*sc,hy=(aim.y-V.y)*sc;
+    const cx=hx<cv.width/2?cv.width-R-8*r:R+8*r;
+    const cy=preview?.touch&&hy<R*2+24*r?cv.height-R-8*r:R+8*r;
+    x.save();x.beginPath();x.arc(cx,cy,R,0,7);x.clip();
+    x.fillStyle="#13261b";x.fillRect(cx-R,cy-R,2*R,2*R);
+    x.drawImage(img,aim.x-R/z/sc,aim.y-R/z/sc,2*R/z/sc,2*R/z/sc,cx-R,cy-R,2*R,2*R);
     x.strokeStyle="#fff";x.lineWidth=1.5*r;x.beginPath();x.moveTo(cx-12*r,cy);x.lineTo(cx+12*r,cy);x.moveTo(cx,cy-12*r);x.lineTo(cx,cy+12*r);x.stroke();x.restore();
-    x.strokeStyle=PC[Math.min(nextIdx,NP-1)];x.lineWidth=4*r;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke()}
+    x.strokeStyle=PC[preview?.index??Math.min(nextIdx,NP-1)];x.lineWidth=4*r;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke()}
 }
-function toImg(e){const cv=$("cv"),b=cv.getBoundingClientRect(),img=imgs[cur];return{x:V.x+(e.clientX-b.left)/b.width*img.width/V.z,y:V.y+(e.clientY-b.top)/b.height*img.height/V.z}}
+function toImg(e){
+  const b=$("cv").getBoundingClientRect(),img=imgs[cur];
+  const fx=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));
+  const fy=Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));
+  return{x:V.x+fx*img.width/V.z,y:V.y+fy*img.height/V.z};
+}
 function hit(pt){const img=imgs[cur],sc=$("cv").getBoundingClientRect().width/img.width*V.z,p=S.frogs[cur].points;let best=-1,bd=16;p.forEach((v,i)=>{if(!v||v.skip)return;const d=Math.hypot(v.x-pt.x,v.y-pt.y)*sc;if(d<bd){bd=d;best=i}});return best}
 const firstEmpty=()=>{const p=S.frogs[cur].points;for(let i=0;i<NP;i++)if(!p[i])return i;return NP};
 function select(id){cur=id;nextIdx=cur?firstEmpty():0;hover=null;renderList();renderSteps();fit()}
@@ -299,28 +336,97 @@ deleteDialog.addEventListener("close",async()=>{
   if(DB&&!demoMode&&!localOnly(id)){try{await api("/rest/v1/frogs?id=eq."+encodeURIComponent(id),{method:"DELETE"});if(ph)await api(`/storage/v1/object/${BUCKET}/${enc(ph)}`,{method:"DELETE"});setSync("ok")}catch(e){setSync("err",e.message)}}});
 $("file").onchange=e=>{addFiles(e.target.files);e.target.value=""};
 const st=$("stage");["dragenter","dragover"].forEach(k=>st.addEventListener(k,e=>{e.preventDefault();st.classList.add("drag")}));["dragleave","drop"].forEach(k=>st.addEventListener(k,e=>{e.preventDefault();st.classList.remove("drag")}));st.addEventListener("drop",e=>addFiles(e.dataTransfer.files));
-$("list").onclick=e=>{const b=e.target.closest("[data-id]");if(b)select(b.dataset.id)};
-$("steps").onclick=e=>{const b=e.target.closest("[data-k]");if(b&&cur){nextIdx=+b.dataset.k;renderSteps();draw()}};
+const compactMeasure=matchMedia("(max-width:680px), (max-width:1100px) and (orientation:portrait), (max-width:1250px) and (orientation:portrait) and (any-pointer:coarse)");
+function syncMeasureDetails(){
+  $("samples").open=$("pointOrder").open=!compactMeasure.matches;
+}
+compactMeasure.addEventListener("change",syncMeasureDetails);
+syncMeasureDetails();
+$("list").onclick=e=>{
+  const b=e.target.closest("[data-id]");
+  if(!b)return;
+  select(b.dataset.id);
+  if(compactMeasure.matches)$("samples").open=false;
+};
+$("steps").onclick=e=>{
+  const b=e.target.closest("[data-k]");
+  if(!b||!cur)return;
+  nextIdx=+b.dataset.k;
+  renderSteps();
+  draw();
+  if(compactMeasure.matches){
+    $("pointOrder").open=false;
+    $("nextLbl").scrollIntoView({block:"nearest"});
+  }
+};
+function changeSample(offset){
+  const id=S.order[S.order.indexOf(cur)+offset];
+  if(cur&&id)select(id);
+}
+$("prevSample").onclick=()=>changeSample(-1);
+$("nextSample").onclick=()=>changeSample(1);
 const cv=$("cv");
-const ptrs=new Map();let pan=false,pinch=null,tap=null;
+const ptrs=new Map();let pan=false,pinch=null,placement=null;
 const pinchNow=()=>{const[a,b]=[...ptrs.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
-cv.addEventListener("pointerdown",e=>{if(!cur||!imgs[cur])return;const pt=toImg(e),h=hit(pt);cv.setPointerCapture(e.pointerId);
+cv.addEventListener("pointerdown",e=>{
+  if(!cur||!imgs[cur]||e.button!==0)return;
+  cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===2){   // 두 손가락 확대: 첫 손가락이 찍거나 옮긴 점은 원래대로 되돌려요
-    if(tap&&S.frogs[tap.id]){S.frogs[tap.id].points[tap.i]=tap.p;nextIdx=tap.n;save();renderSteps();renderList();renderAna()}
-    tap=null;dragI=-1;pan=false;hover=null;pinch=pinchNow();draw();return}
-  if(ptrs.size>2)return;
+  if(ptrs.size===2){
+    placement=null;dragI=-1;pan=false;hover=null;pinch=pinchNow();draw();return;
+  }
+  if(pinch)return;
   if(V.z>1&&(hand||space)){pan=true;hover=null;draw();return}
-  if(h>=0&&h!==nextIdx){tap={id:cur,i:h,p:S.frogs[cur].points[h],n:nextIdx};dragI=h;return}
-  if(nextIdx<NP){tap={id:cur,i:nextIdx,p:S.frogs[cur].points[nextIdx]||null,n:nextIdx};S.frogs[cur].points[nextIdx]=pt;dragI=nextIdx;nextIdx=firstEmpty();save();renderSteps();renderList();renderAna()}draw()});
-cv.addEventListener("pointermove",e=>{if(!cur||!imgs[cur])return;
-  const q=ptrs.get(e.pointerId),dx=q?e.clientX-q.x:0,dy=q?e.clientY-q.y:0;if(q){q.x=e.clientX;q.y=e.clientY}
-  if(pinch){if(ptrs.size===2){const n=pinchNow(),b=cv.getBoundingClientRect(),o=pinch;pinch=n;panBy(n.x-o.x,n.y-o.y);zoomAt(V.z*n.d/o.d,(n.x-b.left)/b.width,(n.y-b.top)/b.height)}return}
-  if(pan){panBy(dx,dy);return}
-  if(V.z>1&&(hand||space)&&dragI<0){hover=null;draw();return}
-  hover=toImg(e);if(dragI>=0){S.frogs[cur].points[dragI]=hover;renderSteps()}draw()});
-const ptrEnd=e=>{ptrs.delete(e.pointerId);if(pinch){if(!ptrs.size)pinch=null;return}if(pan){pan=false;return}tap=null;if(dragI>=0){dragI=-1;save();renderAna();renderList()}};
-cv.addEventListener("pointerup",ptrEnd);cv.addEventListener("pointercancel",ptrEnd);
+  const touch=e.pointerType!=="mouse";
+  const point=toImg(e),existing=touch?-1:hit(point);
+  const index=existing>=0?existing:nextIdx;
+  if(index>=NP)return;
+  const points=S.frogs[cur].points;
+  const advance=index===nextIdx;
+  placement={pointerId:e.pointerId,id:cur,points,image:imgs[cur],index,point:advance?point:points[index],touch,advance};
+  dragI=index;
+  draw();
+});
+cv.addEventListener("pointermove",e=>{
+  if(!cur||!imgs[cur])return;
+  const q=ptrs.get(e.pointerId);
+  const dx=q?e.clientX-q.x:0,dy=q?e.clientY-q.y:0;
+  if(q){q.x=e.clientX;q.y=e.clientY}
+  if(pinch){
+    if(q&&ptrs.size===2){
+      const n=pinchNow(),b=cv.getBoundingClientRect(),o=pinch;
+      pinch=n;
+      zoomAt(V.z*n.d/o.d,(o.x-b.left)/b.width,(o.y-b.top)/b.height);
+      panBy(n.x-o.x,n.y-o.y);
+    }
+    return;
+  }
+  if(pan){if(q)panBy(dx,dy);return}
+  if(placement?.pointerId===e.pointerId&&placement.id===cur)placement.point=toImg(e);
+  else hover=e.pointerType==="mouse"&&!(V.z>1&&(hand||space))?toImg(e):null;
+  draw();
+});
+function endPointer(e,commit){
+  if(!ptrs.delete(e.pointerId))return;
+  if(pinch){
+    if(ptrs.size===2)pinch=pinchNow();
+    else if(!ptrs.size)pinch=null;
+    return;
+  }
+  pan=false;
+  const pending=placement;
+  placement=null;dragI=-1;
+  hover=e.pointerType==="mouse"&&cur&&imgs[cur]&&!(V.z>1&&(hand||space))?toImg(e):null;
+  if(commit&&pending&&pending.id===cur&&pending.points===S.frogs[cur]?.points&&pending.image===imgs[cur]){
+    pending.points[pending.index]=pending.touch?toImg(e):pending.point;
+    if(pending.advance&&nextIdx===pending.index)nextIdx=firstEmpty();
+    save();renderSteps();renderList();renderAna();
+  }
+  draw();
+}
+cv.addEventListener("pointerup",e=>endPointer(e,true));
+cv.addEventListener("pointercancel",e=>endPointer(e,false));
+cv.addEventListener("lostpointercapture",e=>endPointer(e,false));
 cv.addEventListener("wheel",e=>{if(!(e.ctrlKey||e.metaKey)||!cur||!imgs[cur])return;e.preventDefault();const b=cv.getBoundingClientRect();
   zoomAt(V.z*Math.exp(-Math.max(-25,Math.min(25,e.deltaY))*.01),(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)},{passive:false});
 $("zIn").onclick=()=>zoomAt(V.z*1.5);$("zOut").onclick=()=>zoomAt(V.z/1.5);$("zPct").onclick=()=>zoomAt(1);$("zHand").onclick=()=>{hand=!hand;zoomUI()};
@@ -335,7 +441,7 @@ $("skip").onclick=skipPt;
 const undo=()=>{if(!cur)return;const p=S.frogs[cur].points;for(let i=NP-1;i>=0;i--)if(p[i]){p[i]=null;break}nextIdx=firstEmpty();save();renderAll()};
 $("undo").onclick=undo;
 $("clear").onclick=()=>{if(!cur)return;S.frogs[cur].points=[];nextIdx=0;save();renderAll()};
-addEventListener("keydown",e=>{if(deleteDialog.open||e.target.matches("input,textarea"))return;if(e.key==="z"||e.key==="Z"){undo()}if(e.key==="x"||e.key==="X"){skipPt()}if(e.key==="ArrowRight"||e.key==="ArrowLeft"){const i=S.order.indexOf(cur),j=i+(e.key==="ArrowRight"?1:-1);if(S.order[j])select(S.order[j])}});
+addEventListener("keydown",e=>{if(deleteDialog.open||e.target.matches("input,textarea"))return;if(e.key==="z"||e.key==="Z"){undo()}if(e.key==="x"||e.key==="X"){skipPt()}if(e.key==="ArrowRight"||e.key==="ArrowLeft")changeSample(e.key==="ArrowRight"?1:-1)});
 function parseTable(txt){
   const first=txt.split(/\r?\n/)[0]||"",d=(first.match(/\t/g)||[]).length>=(first.match(/,/g)||[]).length?"\t":",";
   const rows=[];let row=[],f="",q=false;
@@ -432,6 +538,7 @@ function themeLabel(){const s=isDark()?(lang==="ja"?"ライトモードにする
 $("themeBtn").onclick=()=>{const m=isDark()?"light":"dark";document.documentElement.dataset.theme=m;try{localStorage.setItem(KEY+".theme",m)}catch(e){}themeLabel()};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",themeLabel);
 const ro=new ResizeObserver(()=>fit());ro.observe(st);
+addEventListener("resize",fit);
 cur=S.order[0]||null;nextIdx=cur?firstEmpty():0;applyLang();route();
 applyRole();
 if(DB){if(canEdit())setSync("saving");pull();setInterval(()=>{pull();if(pend.size)flush()},8000)}else setSync("local");
