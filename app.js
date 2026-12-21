@@ -4,7 +4,6 @@
    Supabase 프로젝트 → Project Settings → API(또는 API Keys)에서 복사해 넣으세요. */
 const SB_URL="https://djklsndvoneeozbejgfv.supabase.co";
 const SB_KEY="sb_publishable_BCZ16N5GWsWgWaDoYBqzfA_8CUPupk2";   // anon key 또는 publishable key
-const SHEET_CSV=""; // 설문 응답 시트를 "웹에 게시"한 CSV 주소 (비워 두면 화면에서 입력)
 /* ── 결과 탭 필터로 쓸 설문 질문 ──────────────────────────
    key    : 저장용 이름 (영문, 바꾸면 예전에 저장된 그룹 점수와 이어지지 않아요)
    name   : 필터 이름 {ko, ja}
@@ -61,6 +60,7 @@ const MK=["eye","gap","mouth","smile","low","aspect"];
 const KEY="frogmeter.v1";
 Object.assign(T.ko,{
   takeSurvey:"설문하러 가기",
+  sheetSession:"입력한 주소는 이 탭을 새로고침하거나 로그아웃하면 지워져요. 원본 응답을 비공개로 유지하려면 아래에서 CSV 파일을 직접 가져오세요.",
   resultsTitle:"개구리 귀여움 설문 결과",
   hintM:"사진을 추가하고 안내에 따라 얼굴에 점을 찍어요.",
   prevSample:"이전",nextSample:"다음",pointOrder:"점 순서 · 위치 수정",
@@ -70,6 +70,7 @@ Object.assign(T.ko,{
 });
 Object.assign(T.ja,{
   takeSurvey:"アンケートに回答する",
+  sheetSession:"入力したURLはタブの再読み込みやログアウト時に消えます。元の回答を非公開にするには、下からCSVファイルを直接取り込んでください。",
   resultsTitle:"カエルのかわいさアンケート結果",
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
   prevSample:"前へ",nextSample:"次へ",pointOrder:"点の順番・位置の修正",
@@ -329,6 +330,7 @@ function setSess(d){const em=d&&d.user&&d.user.email||sess&&sess.email;sess=d&&d
 async function refresh(){try{const r=await fetch(BASE+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:sess.refresh_token})});if(!r.ok)throw 0;setSess(await r.json());return true}catch(e){setSess(null);return false}}
 async function login(email,pw){const r=await fetch(BASE+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password:pw})});if(!r.ok)throw new Error(t("loginFail"));setSess(await r.json())}
 function applyRole(){const ed=canEdit();document.body.classList.toggle("viewer",!ed);const a=$("authBtn");
+  if(!ed)clearSheetConnection();
   if(a){a.hidden=!DB||previewResults;a.textContent=sess?t("logout")+(sess.email?" · "+sess.email.split("@")[0]:""):t("login")}
   if(DB&&!ed)setSync("view");if(!ed&&location.hash!=="#results")location.hash="#results";route()}
 $("authBtn").onclick=()=>{if(sess){setSess(null);pull();return}$("loginBox").hidden=!$("loginBox").hidden;if(!$("loginBox").hidden)$("lgEmail").focus()};
@@ -536,9 +538,23 @@ function aggRows(rows,pairs,src,agg){const dc=findDims(rows[0]||[]);
     const key=JSON.stringify(d),g=agg[id]||(agg[id]={sum:0,n:0,gr:{}});g.sum+=x;g.n++;const q=g.gr[key]||(g.gr[key]={d,s:0,n:0});q.s+=x;q.n++})})}
 function applyAgg(agg){let n=0;Object.entries(agg).forEach(([id,g])=>{const f=fr(id);f.score=Math.round(g.sum/g.n*100)/100;f.votes=g.n;f.groups={v:2,rows:Object.values(g.gr)};n++});return n}
 let pending=null;
-const MAPKEY=KEY+".map",URLKEY=KEY+".sheet";let lastSheet=0;
-const ld=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
-function showMap(rows,cand,key,after,label){const ids=S.order.filter(id=>!id.startsWith("SAMPLE")),sv=key&&ld(key);
+const sheetMappings=new Map();let lastSheet=0,sheetRequest;
+try{
+  localStorage.removeItem(KEY+".sheet");
+  for(let i=localStorage.length-1;i>=0;i--){
+    const key=localStorage.key(i);
+    if(key?.startsWith(KEY+".map:"))localStorage.removeItem(key);
+  }
+}catch(e){}
+function clearSheetConnection(){
+  sheetRequest?.abort();
+  sheetMappings.clear();
+  lastSheet=0;
+  pending=null;
+  for(const id of ["sheetUrl","paste"])$(id).value="";
+  for(const id of ["map","smsg","pmsg"])$(id).textContent="";
+}
+function showMap(rows,cand,key,after,label){const ids=S.order.filter(id=>!id.startsWith("SAMPLE")),sv=sheetMappings.get(key);
   const dv=i=>sv&&sv.length===cand.length?sv[i]:ids[i]||"F"+String(i+1).padStart(2,"0");pending={rows,cand,key,after};
   $("map").innerHTML=`<p style="font-weight:700;margin:14px 0 4px">${esc(t("mapTitle"))}${label?" · "+esc(label):""}</p><p class="mute" style="margin:0 0 8px">${esc(t("mapHint"))}</p><datalist id="idl">${ids.map(i=>`<option value="${esc(i)}">`).join("")}</datalist>`+
     cand.map(({h},i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin-bottom:6px"><span class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(h)}">${i+1}. ${esc(h||"–")}</span><input list="idl" data-mi="${i}" value="${esc(dv(i))}" style="min-height:40px;padding:0 8px"></div>`).join("")+
@@ -556,32 +572,33 @@ function importScores(txt){
 }
 $("map").addEventListener("click",e=>{if(e.target.id!=="mapGo"||!pending)return;const P=pending,sv=[];
   $("map").querySelectorAll("[data-mi]").forEach(inp=>{sv[+inp.dataset.mi]=inp.value.trim()});pending=null;$("map").innerHTML="";
-  if(P.key){try{localStorage.setItem(P.key,JSON.stringify(sv))}catch(e){}P.after();return}
+  if(P.key){sheetMappings.set(P.key,sv);P.after();return}
   const agg={};aggRows(P.rows,sv.map((id,i)=>id?{id,c:P.cand[i].c}:null).filter(Boolean),1,agg);const n=applyAgg(agg);save();renderAll();$("pmsg").textContent=t("imported").replace("{n}",n)});
 const report=n=>{$("pmsg").textContent=n>0?t("imported").replace("{n}",n):n<0?"":t("bad")};
 $("apply").onclick=()=>report(importScores($("paste").value));
 $("csvFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(x=>{$("paste").value=x;report(importScores(x))});e.target.value=""};
-try{$("sheetUrl").value=localStorage.getItem(URLKEY)||SHEET_CSV}catch(e){$("sheetUrl").value=SHEET_CSV}
 const sheetList=()=>$("sheetUrl").value.split(/\s+/).map(x=>x.trim()).filter(x=>/^https?:/.test(x));
 async function loadSheet(force){const urls=sheetList();if(!urls.length||!canEdit()||demoMode)return;if(!force&&Date.now()-lastSheet<60000)return;lastSheet=Date.now();
-  try{localStorage.setItem(URLKEY,$("sheetUrl").value.trim())}catch(e){}$("smsg").textContent=t("sheetLoading");$("map").innerHTML="";pending=null;
+  sheetRequest?.abort();sheetRequest=new AbortController();const {signal}=sheetRequest;
+  $("smsg").textContent=t("sheetLoading");$("map").innerHTML="";pending=null;
   const agg={};
   for(let i=0;i<urls.length;i++){const u=urls[i],lb=t("sheetN").replace("{i}",i+1);let tx;
-    try{const r=await fetch(u,{cache:"no-store"});if(!r.ok)throw new Error(r.status);tx=await r.text();if(/^\s*<!doctype|^\s*<html/i.test(tx))throw new Error(t("sheetNotCsv"))}
-    catch(e){$("smsg").textContent=t("sheetErr")+" ("+lb+": "+e.message+")";return}
+    try{const r=await fetch(u,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});if(!r.ok)throw new Error(r.status);tx=await r.text();if(/^\s*<!doctype|^\s*<html/i.test(tx))throw new Error(t("sheetNotCsv"))}
+    catch(e){if(!signal.aborted)$("smsg").textContent=t("sheetErr")+" ("+lb+")";return}
+    if(signal.aborted)return;
     const rows=parseTable(tx);if(rows.length<2)continue;
     const {cand,ided}=analyze(rows);let pairs;
     if(ided.length)pairs=ided;
-    else{const mk=MAPKEY+":"+u,sv=ld(mk);
+    else{const sv=sheetMappings.get(u);
       if(!cand.length)continue;
-      if(!sv||sv.length!==cand.length){showMap(rows,cand,mk,()=>loadSheet(true),lb);$("smsg").textContent=t("sheetMap")+" ("+lb+")";return}
+      if(!sv||sv.length!==cand.length){showMap(rows,cand,u,()=>loadSheet(true),lb);$("smsg").textContent=t("sheetMap")+" ("+lb+")";return}
       pairs=cand.map(({c},k)=>sv[k]?{id:sv[k],c}:null).filter(Boolean)}
     aggRows(rows,pairs,i+1,agg)}
   const n=applyAgg(agg);save();renderAll();
   const tm=new Date().toLocaleTimeString(lang==="ja"?"ja-JP":"ko-KR",{hour:"2-digit",minute:"2-digit"});
   $("smsg").textContent=n?t("sheetOk").replace("{n}",n).replace("{s}",urls.length).replace("{t}",tm):t("bad")}
 $("sheetGo").onclick=()=>loadSheet(true);
-$("remap").onclick=()=>{sheetList().forEach(u=>{try{localStorage.removeItem(MAPKEY+":"+u)}catch(e){}});loadSheet(true)};
+$("remap").onclick=()=>{sheetList().forEach(u=>sheetMappings.delete(u));loadSheet(true)};
 const copy=(id,btn)=>{const v=$(id).value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>{$("msg").textContent=t("copied");btn.textContent=t("copied");setTimeout(()=>btn.textContent=t("copy"),1500)}).catch(()=>{$(id).select()})};
 $("copyCsv").onclick=e=>copy("csv",e.target);$("copyJson").onclick=e=>copy("json",e.target);
 $("loadJson").onclick=()=>{try{const d=JSON.parse($("json").value);if(!d.frogs||!Array.isArray(d.order))throw 0;d.order.forEach(id=>{const f=fr(id);const n=d.frogs[id]||{};if(Array.isArray(n.points))f.points=n.points;if(n.score!=null)f.score=n.score});save();$("msg").textContent=t("loaded");select(cur&&S.frogs[cur]?cur:S.order[0]||null)}catch(e){$("msg").textContent=t("bad")}};
