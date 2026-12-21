@@ -60,6 +60,8 @@ const PC=["#f2c230","#f2c230","#f2c230","#f2c230","#7cc8f0","#7cc8f0","#e8587a",
 const MK=["eye","gap","mouth","smile","low","aspect"];
 const KEY="frogmeter.v1";
 Object.assign(T.ko,{
+  takeSurvey:"설문하러 가기",
+  resultsTitle:"개구리 귀여움 설문 결과",
   hintM:"사진을 추가하고 안내에 따라 얼굴에 점을 찍어요.",
   prevSample:"이전",nextSample:"다음",pointOrder:"점 순서 · 위치 수정",
   touchPlace:"위치를 맞춘 뒤 손을 떼면 점이 찍혀요.",
@@ -67,6 +69,8 @@ Object.assign(T.ko,{
   touchEdit:"사진이나 목록에서 점을 선택한 뒤 새 위치를 짚으세요. 사진 위의 점은 바로 끌어서 옮길 수도 있어요."
 });
 Object.assign(T.ja,{
+  takeSurvey:"アンケートに回答する",
+  resultsTitle:"カエルのかわいさアンケート結果",
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
   prevSample:"前へ",nextSample:"次へ",pointOrder:"点の順番・位置の修正",
   touchPlace:"位置を合わせて指を離すと点が確定します。",
@@ -101,7 +105,7 @@ function applyLang(){setTimeout(()=>{setSync(syncS,syncX);const a=$("authBtn");i
   document.documentElement.lang=lang;
   document.querySelectorAll("[data-i]").forEach(e=>{e.textContent=t(e.dataset.i)});
   document.querySelectorAll("[data-a]").forEach(e=>{e.setAttribute("aria-label",t(e.dataset.a));e.title=t(e.dataset.a)});
-  themeLabel();document.title=t("title");$("lk").setAttribute("aria-pressed",lang==="ko");$("lj").setAttribute("aria-pressed",lang==="ja");
+  themeLabel();document.title=t(document.body.dataset.activeView==="results"?"resultsTitle":"title");$("lk").setAttribute("aria-pressed",lang==="ko");$("lj").setAttribute("aria-pressed",lang==="ja");
   renderAll();
 }
 function renderList(){
@@ -191,7 +195,8 @@ function renderAna(){
   const fname=k=>k==="sheet"?t("fSheet"):(dimOf(k).name||{})[lang]||(dimOf(k).name||{}).ko||k;
   const dims=fkeys.filter(k=>opts[k].size>(k==="sheet"?1:0));
   $("flt").innerHTML=dims.length?dims.map(k=>`<label><span>${esc(fname(k))}</span><select data-fd="${esc(k)}"><option value="">${esc(t("all"))}</option>${sortOpts(k,[...opts[k]]).map(v=>`<option value="${esc(v)}"${FL[k]===v?" selected":""}>${esc(lbl(k,v))}</option>`).join("")}</select></label>`).join("")+(active?`<button id="fReset">${esc(t("fReset"))}</button>`:""):
-    SURVEY_DIMS.map(D=>`<label><span>${esc(fname(D.key))}</span><select disabled><option>${esc(t("all"))}</option></select></label>`).join("")+`<p class="mute">${esc(t("fEmpty"))}</p>`;
+    "";
+  $("resultScope").hidden=!dims.length;
   const rows=S.order.map(id=>({id,m:metrics(S.frogs[id].points),s:fscore(S.frogs[id])}));
   $("resultScope").textContent=active?act.map(([k,v])=>fname(k)+" "+lbl(k,v)).join(" · "):t("overall");
   const has=r=>r.s!=null&&!isNaN(r.s),ranked=[...rows].sort((a,b)=>has(a)&&has(b)?b.s-a.s:has(b)-has(a));
@@ -206,7 +211,9 @@ function renderAna(){
       <div class="podium-frogs">${frogs.map(r=>`<div class="podium-frog">${thumb(r.id)}<div>${score(r)}</div></div>`).join("")}</div>
       <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}">${place}</h3></div>`;
   }).join("");
-  $("rankEmpty").hidden=ranked.some(has);
+  const hasScores=ranked.some(has);
+  $("rankEmpty").hidden=hasScores;
+  $("rankEmpty").closest("[data-view]").classList.toggle("results-unscored",!hasScores);
   $("fullRanks").hidden=!ranked.length;
   const rankingColumns=`<th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th>`;
   const rankingCells=r=>`<td class="rank">${rankOf(r)??"–"}</td><td class="who">${thumb(r.id)}</td>`;
@@ -302,6 +309,7 @@ const VIEWS=["measure","results","export"];
 $("flt").addEventListener("change",e=>{const d=e.target.dataset.fd;if(!d)return;FL[d]=e.target.value;renderAna()});
 $("flt").addEventListener("click",e=>{if(e.target.id==="fReset"){Object.keys(FL).forEach(k=>FL[k]="");renderAna()}});
 function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"measure";if(!canEdit())v="results";
+  document.body.dataset.activeView=v;document.title=t(v==="results"?"resultsTitle":"title");
   document.querySelectorAll("[data-view]").forEach(e=>{e.hidden=e.dataset.view!==v});
   document.querySelectorAll(".tabs a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+v?"page":"false"));
   if(v==="measure")requestAnimationFrame(fit);if(v!=="measure")renderAna();if(v==="results"&&typeof loadSheet==="function")loadSheet(false);

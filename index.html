@@ -31,9 +31,10 @@
   </div>
   <div class="title">
     <div>
-      <h1><span data-i="title">개구리 얼굴 측정기</span></h1>
-      <p data-i="sub">사진에 점 11개를 찍으면 얼굴 비율을 계산하고, 설문 점수와 어떤 관계가 있는지 보여줘요.</p>
+      <h1><span class="tool-title" data-i="title">개구리 얼굴 측정기</span><span class="results-title" data-i="resultsTitle">개구리 귀여움 설문 결과</span></h1>
+      <p class="tool-title" data-i="sub">사진에 점 11개를 찍으면 얼굴 비율을 계산하고, 설문 점수와 어떤 관계가 있는지 보여줘요.</p>
     </div>
+    <div class="title-frog">
     <svg class="doodle" viewBox="0 0 150 110" aria-hidden="true" focusable="false">
       <path d="M34 53c-5-13 2-26 14-28 9-2 17 3 21 9a53 53 0 0 1 12 0c4-6 12-11 21-9 12 2 19 15 14 28 6 6 9 12 8 19-2 13-21 19-49 19s-47-6-49-19c-1-7 2-13 8-19Z" fill="#a5d786" stroke="#31593e" stroke-width="2.5"/>
       <path d="M31 73c8-8 23-9 44-9s36 1 44 9c-4 9-22 14-44 14s-40-5-44-14Z" fill="#d9ecc0"/>
@@ -47,6 +48,8 @@
       <ellipse cx="107" cy="66" rx="7" ry="3.5" fill="#efad9b"/>
       <path d="M64 67q11 12 22 0" fill="none" stroke="#31593e" stroke-width="2.8" stroke-linecap="round"/>
     </svg>
+    <a class="btn pri survey-link" href="https://docs.google.com/forms/d/e/1FAIpQLSc953sJXEBc8xZNZZH4uKIq2D1AYiWSR2upvtk0ktd53mJA_w/viewform" target="_blank" rel="noopener"><span data-i="takeSurvey">설문하러 가기</span><span aria-hidden="true">↗</span></a>
+    </div>
   </div>
 </header>
 
@@ -125,7 +128,6 @@
 </section>
 
 <section class="wrap ana" data-view="results">
-  <h2 data-i="tabR">결과 보기</h2>
   <div id="flt" class="flt"></div>
   <p id="resultScope" class="mute result-scope"></p>
   <section class="ranking-panel" aria-labelledby="rankingTitle">
@@ -142,7 +144,7 @@
       <div class="scroll"><table id="measurements"></table></div>
     </details>
   </section>
-  <section class="result-section">
+  <section class="result-section feature-results">
     <h2 data-i="featureCompare">얼굴 특징 비교</h2>
     <div class="feature-panel">
       <div id="sum" class="result-card"></div>
