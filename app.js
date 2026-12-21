@@ -78,6 +78,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const t=k=>T[lang][k];
 try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.frogs){S=d}lang=localStorage.getItem(KEY+".lang")||"ko"}catch(e){}
+const previewResults=new URLSearchParams(location.search).get("preview")==="results";
 let demoMode=false,before=null,imgsBefore=null;
 function save(){if(demoMode)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}queueSync()}
 const fr=id=>S.frogs[id]||(S.frogs[id]={points:[],score:null},S.order.push(id),S.frogs[id]);
@@ -177,6 +178,10 @@ function toImg(e){
 function hit(pt,radius=16){const img=imgs[cur],sc=$("cv").getBoundingClientRect().width/img.width*V.z,p=S.frogs[cur].points;let best=-1,bd=radius;p.forEach((v,i)=>{if(!v||v.skip)return;const d=Math.hypot(v.x-pt.x,v.y-pt.y)*sc;if(d<bd){bd=d;best=i}});return best}
 const firstEmpty=()=>{const p=S.frogs[cur].points;for(let i=0;i<NP;i++)if(!p[i])return i;return NP};
 function select(id){cur=id;nextIdx=cur?firstEmpty():0;hover=null;renderList();renderSteps();fit()}
+Object.assign(T.ko,{overall:"전체 응답",place:"{n}위",noScores:"표시할 귀여움 점수가 없어요.",fullRanks:"전체 순위",measurements:"얼굴 측정값 보기",featureCompare:"얼굴 특징 비교",correlationHint:"0에서 멀수록 관련성이 커요. 특징을 누르면 그래프를 볼 수 있어요.",pairedFrogs:"개구리 {n}마리 비교",noChart:"그래프에 표시할 측정값과 점수가 없어요."});
+Object.assign(T.ja,{overall:"すべての回答",place:"{n}位",noScores:"表示できるかわいさの点数がありません。",fullRanks:"すべての順位",measurements:"顔の計測値を見る",featureCompare:"顔の特徴を比較",correlationHint:"0から離れるほど関連が強くなります。特徴を選ぶとグラフが表示されます。",pairedFrogs:"カエル{n}匹を比較",noChart:"グラフに表示できる計測値と点数がありません。"});
+
+let chartObserver;
 function renderAna(){
   const fkeys=[...SURVEY_DIMS.map(D=>D.key),"sheet"],opts={};fkeys.forEach(k=>opts[k]=new Set);
   S.order.forEach(id=>gRows(S.frogs[id].groups).forEach(r=>fkeys.forEach(k=>{if(r.d[k]!=null&&r.d[k]!=="")opts[k].add(String(r.d[k]))})));
@@ -188,33 +193,60 @@ function renderAna(){
   $("flt").innerHTML=dims.length?dims.map(k=>`<label><span>${esc(fname(k))}</span><select data-fd="${esc(k)}"><option value="">${esc(t("all"))}</option>${sortOpts(k,[...opts[k]]).map(v=>`<option value="${esc(v)}"${FL[k]===v?" selected":""}>${esc(lbl(k,v))}</option>`).join("")}</select></label>`).join("")+(active?`<button id="fReset">${esc(t("fReset"))}</button>`:""):
     SURVEY_DIMS.map(D=>`<label><span>${esc(fname(D.key))}</span><select disabled><option>${esc(t("all"))}</option></select></label>`).join("")+`<p class="mute">${esc(t("fEmpty"))}</p>`;
   const rows=S.order.map(id=>({id,m:metrics(S.frogs[id].points),s:fscore(S.frogs[id])}));
-  const fNote=active?`<small>${esc(t("fNote"))}: ${act.map(([k,v])=>esc(fname(k)+" "+lbl(k,v))).join(" · ")}</small>`:"";
+  $("resultScope").textContent=active?act.map(([k,v])=>fname(k)+" "+lbl(k,v)).join(" · "):t("overall");
   const has=r=>r.s!=null&&!isNaN(r.s),ranked=[...rows].sort((a,b)=>has(a)&&has(b)?b.s-a.s:has(b)-has(a));
   const rankOf=r=>has(r)?1+rows.filter(o=>has(o)&&+o.s>+r.s).length:null;   // 동점이면 같은 순위
   const photoOf=id=>imgs[id]?imgs[id].src:S.frogs[id].photo?photoUrl(S.frogs[id].photo):"";
-  const thumb=id=>{const u=photoOf(id);return u?`<img class="thumb" src="${esc(u)}" alt="${esc(id)}" crossorigin="anonymous" loading="lazy" width="112" height="84">`:`<span class="thumb none">${esc(id)}<br>${esc(t("nophoto"))}</span>`};
-  $("tbl").innerHTML=`<tr><th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th><th>${esc(t("score"))}</th>${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}</tr>`+ranked.map(r=>{const n=rankOf(r);return`<tr><td class="rank${n&&n<=3?" podium":""}">${n??"–"}</td><td class="who">${thumb(r.id)}</td><td class="pt">${r.s??"–"}</td>${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}</tr>`}).join("");
+  const thumb=id=>{const u=photoOf(id);return u?`<img class="thumb" src="${esc(u)}" alt="${esc(t("frog"))}" crossorigin="anonymous" loading="lazy" width="112" height="84">`:`<span class="thumb none">${esc(t("nophoto"))}</span>`};
+  const score=r=>has(r)?`<strong class="result-score">${Number(r.s).toFixed(2)}</strong>${r.s>=1&&r.s<=5?' <span class="score-scale">/ 5</span>':""}`:"–";
+  $("topRanks").innerHTML=[1,2,3].map(place=>{
+    const frogs=ranked.filter(r=>rankOf(r)===place);
+    if(!frogs.length)return "";
+    return `<div class="podium-place podium-${place}" aria-labelledby="place-${place}">
+      <div class="podium-frogs">${frogs.map(r=>`<div class="podium-frog">${thumb(r.id)}<div>${score(r)}</div></div>`).join("")}</div>
+      <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}">${place}</h3></div>`;
+  }).join("");
+  $("rankEmpty").hidden=ranked.some(has);
+  $("fullRanks").hidden=!ranked.length;
+  const rankingColumns=`<th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th>`;
+  const rankingCells=r=>`<td class="rank">${rankOf(r)??"–"}</td><td class="who">${thumb(r.id)}</td>`;
+  $("tbl").innerHTML=`<tr>${rankingColumns}<th>${esc(t("score"))}</th></tr>`+ranked.map(r=>`<tr>${rankingCells(r)}<td>${score(r)}</td></tr>`).join("");
+  $("measurements").innerHTML=`<tr>${rankingColumns}${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}</tr>`+ranked.map(r=>`<tr>${rankingCells(r)}${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}</tr>`).join("");
   const ok=rows.filter(r=>r.m&&r.s!=null&&!isNaN(r.s));
-  const res=MK.map(k=>{const okk=ok.filter(r=>r.m[k]!=null),xs=okk.map(r=>r.m[k]),ys=okk.map(r=>r.s),n=xs.length;if(n<3)return{k,r:null,xs,ys,ids:okk.map(r=>r.id)};
+  const res=MK.map(k=>{const okk=ok.filter(r=>r.m[k]!=null),xs=okk.map(r=>r.m[k]),ys=okk.map(r=>r.s),n=xs.length;if(n<3)return{k,r:null,xs,ys};
     const mx=xs.reduce((a,b)=>a+b)/n,my=ys.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;xs.forEach((v,i)=>{sxy+=(v-mx)*(ys[i]-my);sxx+=(v-mx)**2;syy+=(ys[i]-my)**2});
-    return{k,r:sxx/n>1e-8&&syy?sxy/Math.sqrt(sxx*syy):null,b:sxx?sxy/sxx:0,mx,my,xs,ys,ids:okk.map(r=>r.id)}});
+    return{k,r:sxx/n>1e-8&&syy?sxy/Math.sqrt(sxx*syy):null,b:sxx?sxy/sxx:0,mx,my,xs,ys}});
   const desc=r=>{if(r==null)return"–";const a=Math.abs(r);if(a<.2)return t("none");return `${t(a<.4?"weak":a<.6?"mid":"strong")} ${t(r>0?"pos":"neg")}`};
   const hasSample=demoMode||S.order.some(id=>id.startsWith("SAMPLE"));
   const best=res.filter(r=>r.r!=null).sort((a,b)=>Math.abs(b.r)-Math.abs(a.r))[0];
   let summary;
   if(ok.length<3){
-    summary=esc(t("need"));
+    summary=`<p class="mute">${esc(t("need"))}</p>`;
   }else if(!best){
-    summary=esc(t(res.some(r=>r.xs.length>=3)?"corrNoVariance":"corrNeedPairs"));
+    summary=`<p class="mute">${esc(t(res.some(r=>r.xs.length>=3)?"corrNoVariance":"corrNeedPairs"))}</p>`;
   }else{
     const n=best.xs.length;
-    summary=`${esc(t("best"))}: <b>${esc(t("M")[best.k][0])}</b> (r = ${best.r.toFixed(2)}, ${esc(desc(best.r))}) · n = ${n}`;
+    summary=`<p class="result-feature">${esc(t("M")[best.k][0])}</p><p>${esc(desc(best.r))} <span class="mute">· r = ${best.r.toFixed(2)} · ${esc(t("pairedFrogs").replace("{n}",n))}</span></p>`;
     if(n<10)summary+=`<small>${esc(t("few"))}</small>`;
   }
-  if(hasSample)summary+=`<small>${esc(t("samp"))}</small>`;
-  $("sum").innerHTML=summary+fNote;
-  $("charts").innerHTML=res.map(r=>`<div class="ch"><h3>${esc(t("M")[r.k][0])}</h3><div class="mute">${esc(t("M")[r.k][1])}</div><div class="r">r = ${r.r==null?"–":r.r.toFixed(2)}</div><div class="mute">${esc(desc(r.r))} · n = ${r.xs.length}${r.xs.length&&r.xs.length<5?` (${esc(t("fewC"))})`:""}</div><div class="fig"><svg data-k="${r.k}" role="img" aria-label="${esc(t("M")[r.k][0])}"></svg></div></div>`).join("");
-  $("charts").querySelectorAll("svg").forEach(s=>{const r=res.find(v=>v.k===s.dataset.k);const dr=()=>scatter(s,r);new ResizeObserver(dr).observe(s)});
+  $("sampleNote").hidden=!hasSample;
+  $("sum").innerHTML=`<h3>${esc(t("best"))}</h3>`+summary;
+  const charts=$("charts");
+  const opened=new Set([...charts.querySelectorAll("details[open]")].map(el=>el.dataset.metric));
+  const sorted=[...res].sort((a,b)=>Math.abs(b.r??0)-Math.abs(a.r??0));
+  charts.innerHTML=sorted.map(r=>{
+    const width=Math.min(50,Math.abs(r.r??0)*50);
+    const left=r.r<0?50-width:50;
+    const name=esc(t("M")[r.k][0]);
+    return `<details class="metric-detail" data-metric="${r.k}"${opened.has(r.k)?" open":""}>
+      <summary><span>${name}</span><span class="correlation-track" aria-hidden="true"><i class="${r.r<0?"negative":""}" style="left:${left}%;width:${width}%"></i></span><span class="correlation-value">r = ${r.r==null?"–":r.r.toFixed(2)}</span></summary>
+      <div class="metric-content"><p class="mute">${esc(t("M")[r.k][1])} · ${esc(t("pairedFrogs").replace("{n}",r.xs.length))}</p>
+      ${r.xs.length?`<div class="fig"><svg data-k="${r.k}" role="img" aria-label="${name}"></svg></div>`:`<p class="mute">${esc(t("noChart"))}</p>`}</div>
+    </details>`;
+  }).join("");
+  chartObserver?.disconnect();
+  chartObserver=new ResizeObserver(entries=>entries.forEach(({target})=>scatter(target,res.find(r=>r.k===target.dataset.k))));
+  charts.querySelectorAll("svg").forEach(svg=>chartObserver.observe(svg));
   const csv=["id,eye_ratio,eye_gap,mouth_ratio,smile_deg,eye_pos,face_aspect,score",...rows.map(r=>[r.id,...MK.map(k=>r.m&&r.m[k]!=null?(k==="smile"?r.m[k].toFixed(2):r.m[k].toFixed(4)):""),r.s??""].join(","))].join("\n");
   $("csv").value=csv;$("json").value=JSON.stringify(S);
 }
@@ -227,7 +259,7 @@ function scatter(s,r){
   let g=[0,1,2,3,4].map(i=>y0+(y1-y0)*i/4).map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v.toFixed(dec)}</text>`).join("");
   g+=`<text x="${L}" y="${H-6}" font-size="12" fill="var(--mute)">${fmt(r.k,x0+pad)}</text><text x="${W-R}" y="${H-6}" font-size="12" text-anchor="end" fill="var(--mute)">${fmt(r.k,x1-pad)}</text>`;
   if(r.r!=null){const y=v=>r.my+r.b*(v-r.mx);g+=`<line x1="${X(x0)}" y1="${Y(y(x0))}" x2="${X(x1)}" y2="${Y(y(x1))}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 5" clip-path="inset(0)"/>`}
-  g+=r.xs.map((v,i)=>`<circle cx="${X(v)}" cy="${Y(r.ys[i])}" r="6" fill="var(--leaf)" stroke="var(--paper)" stroke-width="2"><title>${esc(r.ids[i])}: ${fmt(r.k,v)}, ${r.ys[i]}</title></circle>`).join("");
+  g+=r.xs.map((v,i)=>`<circle cx="${X(v)}" cy="${Y(r.ys[i])}" r="6" fill="var(--leaf)" stroke="var(--paper)" stroke-width="2"><title>${fmt(r.k,v)} · ${esc(t("score"))} ${r.ys[i]}</title></circle>`).join("");
   s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.innerHTML=`<svg x="0" y="0" width="${W}" height="${H}" overflow="hidden">${g}</svg>`;
 }
 function renderAll(){renderList();renderSteps();renderAna();fit()}
@@ -249,16 +281,19 @@ $("sample").onclick=()=>{[["SAMPLE-1",1.25,26,"#7fc96b",4.6],["SAMPLE-2",1,8,"#5
 const DEMO=[["F01",1.3,24,190,140,"#7fc96b"],["F02",1.1,14,200,150,"#6dbb5f"],["F03",.75,-10,185,160,"#8a9a52"],["F04",1,4,195,145,"#5fae58"],["F05",1.2,-6,205,135,"#9ccf6a"],["F06",.85,18,180,165,"#78a85a"],["F07",.7,-16,190,150,"#a3a05a"],["F08",1.15,10,210,140,"#64b878"]];
 function demoPts(e,sm,ey,ry){const bx=y=>210*Math.sqrt(Math.max(0,1-((y-310)/ry)**2));return[[215-46*e,ey],[215+46*e,ey],[425-46*e,ey],[425+46*e,ey],[Math.min(215-62*e,320-bx(ey)),ey],[Math.max(425+62*e,320+bx(ey)),ey],[230,330-sm],[410,330-sm],[320,330+.3*sm],[320,310-ry],[320,310+ry]].map(([x,y])=>({x,y}))}
 const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t2=Math.imul(a^a>>>15,1|a);t2=t2+Math.imul(t2^t2>>>7,61|t2)^t2;return((t2^t2>>>14)>>>0)/4294967296};
-$("demoBtn").onclick=()=>{
-  if(!demoMode){before=JSON.stringify(S);imgsBefore=imgs}
+function prepareDemo(withIds=false){
   demoMode=true;S={frogs:{},order:[]};imgs={};
   DEMO.forEach(([id,e,sm,ey,ry,c])=>{imgs[id]=genFrog(e,sm,c,ey,ry);fr(id).points=demoPts(e,sm,ey,ry)});
   const r=rng(7),ps=DEMO.map(([id])=>{const m=metrics(S.frogs[id].points);return 1/(1+Math.exp(-(14*(m.eye-.25)+.07*m.smile)))});
   const q="どれくらいかわいいと感じますか？ / 얼마나 귀엽다고 느끼나요?";
-  const lines=[["타임스탬프","性別を教えてください / 성별을 알려주세요","年齢層を教えてください / 나이대를 알려주세요","あなたはカエルが好きですか？ / 개구리를 좋아하나요?",...DEMO.map(()=>q)].join("\t")];
+  const lines=[["타임스탬프","性別を教えてください / 성별을 알려주세요","年齢層を教えてください / 나이대를 알려주세요","あなたはカエルが好きですか？ / 개구리를 좋아하나요?",...DEMO.map(([id])=>withIds?`${q} [${id}]`:q)].join("\t")];
   const GD=[["여성","女性"],["남성","男性"]],AG=[["10대","10代"],["20대","20代"],["40대","40代"]],LK=[["매우 좋아한다","とても好き"],["좋아한다","好き"],["보통이다","どちらでもない"],["싫어한다","苦手"]];
   for(let i=0;i<36;i++){const kr=i%2===0?0:1,lk=i%4;lines.push([`2026. 12. ${10+i%3} 오후 ${1+i%5}:${String(10+i).padStart(2,"0")}:00`,GD[(i>>1)%2][kr],AG[i%3][kr],LK[lk][kr],...ps.map(p=>Math.max(1,Math.min(5,Math.round(1+4*p+(r()-.5)*2-lk*.4))))].join("\t"))}
-  $("paste").value=lines.join("\n");$("demoBar").hidden=false;
+  return lines.join("\n");
+}
+$("demoBtn").onclick=()=>{
+  if(!demoMode){before=JSON.stringify(S);imgsBefore=imgs}
+  $("paste").value=prepareDemo();$("demoBar").hidden=false;
   const go=()=>{select("F01");importScores($("paste").value)};imgs.F01.complete?go():imgs.F01.onload=go;
   if(location.hash!=="#measure")location.hash="#measure";scrollTo({top:0,behavior:"smooth"});
 };
@@ -276,7 +311,7 @@ $("demoExit").onclick=()=>{setTimeout(pull,50);demoMode=false;try{S=JSON.parse(b
 
 const DB=!!(SB_URL&&SB_KEY),BUCKET="frog-photos",BASE=SB_URL.replace(/\/$/,"");
 const SKEY=KEY+".session";let sess=null;try{sess=JSON.parse(localStorage.getItem(SKEY)||"null")}catch(e){}
-const canEdit=()=>!DB||!!sess;
+const canEdit=()=>!previewResults&&(!DB||!!sess);
 const hdr=x=>Object.assign({apikey:SB_KEY},sess?{Authorization:"Bearer "+sess.access_token}:SB_KEY.startsWith("eyJ")?{Authorization:"Bearer "+SB_KEY}:{},x||{});
 const raw=(path,opt)=>fetch(BASE+path,{...opt,headers:hdr(opt.headers)});
 async function api(path,opt={}){let r=await raw(path,opt);if(r.status===401&&sess&&await refresh())r=await raw(path,opt);
@@ -286,7 +321,7 @@ function setSess(d){const em=d&&d.user&&d.user.email||sess&&sess.email;sess=d&&d
 async function refresh(){try{const r=await fetch(BASE+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:sess.refresh_token})});if(!r.ok)throw 0;setSess(await r.json());return true}catch(e){setSess(null);return false}}
 async function login(email,pw){const r=await fetch(BASE+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password:pw})});if(!r.ok)throw new Error(t("loginFail"));setSess(await r.json())}
 function applyRole(){const ed=canEdit();document.body.classList.toggle("viewer",!ed);const a=$("authBtn");
-  if(a){a.hidden=!DB;a.textContent=sess?t("logout")+(sess.email?" · "+sess.email.split("@")[0]:""):t("login")}
+  if(a){a.hidden=!DB||previewResults;a.textContent=sess?t("logout")+(sess.email?" · "+sess.email.split("@")[0]:""):t("login")}
   if(DB&&!ed)setSync("view");if(!ed&&location.hash!=="#results")location.hash="#results";route()}
 $("authBtn").onclick=()=>{if(sess){setSess(null);pull();return}$("loginBox").hidden=!$("loginBox").hidden;if(!$("loginBox").hidden)$("lgEmail").focus()};
 $("lgClose").onclick=()=>{$("loginBox").hidden=true};
@@ -500,6 +535,7 @@ function showMap(rows,cand,key,after,label){const ids=S.order.filter(id=>!id.sta
   $("map").innerHTML=`<p style="font-weight:700;margin:14px 0 4px">${esc(t("mapTitle"))}${label?" · "+esc(label):""}</p><p class="mute" style="margin:0 0 8px">${esc(t("mapHint"))}</p><datalist id="idl">${ids.map(i=>`<option value="${esc(i)}">`).join("")}</datalist>`+
     cand.map(({h},i)=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px;align-items:center;margin-bottom:6px"><span class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(h)}">${i+1}. ${esc(h||"–")}</span><input list="idl" data-mi="${i}" value="${esc(dv(i))}" style="min-height:40px;padding:0 8px"></div>`).join("")+
     `<button id="mapGo" class="pri" style="margin-top:6px">${esc(t("mapGo"))}</button>`;
+  $("resultImport").open=true;
   $("map").scrollIntoView({behavior:"smooth",block:"nearest"})}
 function importScores(txt){
   const rows=parseTable(txt);if(!rows.length)return 0;$("map").innerHTML="";pending=null;
@@ -549,7 +585,9 @@ $("themeBtn").onclick=()=>{const m=isDark()?"light":"dark";document.documentElem
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",themeLabel);
 const ro=new ResizeObserver(()=>fit());ro.observe(st);
 addEventListener("resize",fit);
-cur=S.order[0]||null;nextIdx=cur?firstEmpty():0;applyLang();route();
+if(previewResults)importScores(prepareDemo(true));
+else cur=S.order[0]||null;
+nextIdx=cur?firstEmpty():0;applyLang();route();
 applyRole();
-if(DB){if(canEdit())setSync("saving");pull();setInterval(()=>{pull();if(pend.size)flush()},8000)}else setSync("local");
+if(!previewResults){if(DB){if(canEdit())setSync("saving");pull();setInterval(()=>{pull();if(pend.size)flush()},8000)}else setSync("local")}
 }
