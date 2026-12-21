@@ -74,15 +74,12 @@
 </dialog>
 
 <div id="viewStart"></div>
-<div class="wrap edit-only"><div id="demoBar" hidden><b data-i="demoT">예시 모드</b><p data-i="demoS"></p><div class="bar" style="margin:0"><button id="demoGo" class="pri" data-i="demoGo">결과 보기로 가기</button><button id="demoExit" data-i="demoExit">예시 끝내기</button></div></div></div>
 
 <div class="wrap" data-view="measure"><p class="vhint" data-i="hintM">사진을 추가하고, 오른쪽 순서대로 얼굴에 점을 찍어요.</p></div>
 <section class="wrap tool" data-view="measure">
   <div class="side-l">
     <div class="add">
       <label class="btn"><span data-i="add">사진 추가</span><input id="file" type="file" accept="image/*" multiple></label>
-      <button id="demoBtn" data-i="demoBtn">예시 전체 보기</button>
-      <button id="sample" data-i="sample">연습용 개구리</button>
     </div>
     <details id="samples" class="measure-details" open>
       <summary data-i="listT">표본</summary>
@@ -130,14 +127,16 @@
 <section class="wrap ana" data-view="results">
   <p id="surveyParticipants" class="survey-participants"></p>
   <section class="ranking-panel" aria-labelledby="rankingTitle">
-    <h2 id="rankingTitle" data-i="rankT">귀여움 순위</h2>
+    <h2 id="rankingTitle" class="visually-hidden" data-i="rankT">귀여움 순위</h2>
     <div id="topRanks" class="result-podium"></div>
     <p id="rankEmpty" class="mute" data-i="noScores" hidden>표시할 귀여움 점수가 없어요.</p>
     <p id="sampleNote" class="mute" data-i="samp" hidden></p>
   </section>
   <section id="fullRanks" class="result-section">
-    <h2 data-i="fullRanks">전체 순위</h2>
-    <div class="scroll result-table"><table id="tbl"></table></div>
+    <div id="remainingRanks">
+      <h2 class="visually-hidden" data-i="remainingRanks">나머지 순위</h2>
+      <div class="scroll result-table"><table id="tbl"></table></div>
+    </div>
     <details class="result-details">
       <summary data-i="measurements">얼굴 측정값 보기</summary>
       <div class="scroll"><table id="measurements"></table></div>

@@ -62,6 +62,7 @@ Object.assign(T.ko,{
   takeSurvey:"설문하러 가기",
   participants:"설문 참여 {n}명",
   participantsPending:"설문 참여 인원 집계 전",
+  remainingRanks:"나머지 순위",
   sheetSession:"입력한 주소는 이 탭을 새로고침하거나 로그아웃하면 지워져요. 원본 응답을 비공개로 유지하려면 아래에서 CSV 파일을 직접 가져오세요.",
   resultsTitle:"개구리 귀여움 설문 결과",
   hintM:"사진을 추가하고 안내에 따라 얼굴에 점을 찍어요.",
@@ -74,6 +75,7 @@ Object.assign(T.ja,{
   takeSurvey:"アンケートに回答する",
   participants:"アンケート参加者 {n}人",
   participantsPending:"アンケート参加者数は集計前です",
+  remainingRanks:"表彰台以外の順位",
   sheetSession:"入力したURLはタブの再読み込みやログアウト時に消えます。元の回答を非公開にするには、下からCSVファイルを直接取り込んでください。",
   resultsTitle:"カエルのかわいさアンケート結果",
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
@@ -88,7 +90,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const t=k=>T[lang][k];
 try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.frogs){S=d}lang=localStorage.getItem(KEY+".lang")||"ko"}catch(e){}
 const previewResults=new URLSearchParams(location.search).get("preview")==="results";
-let demoMode=false,before=null,imgsBefore=null;
+let demoMode=false;
 function save(){if(demoMode)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}queueSync()}
 const fr=id=>S.frogs[id]||(S.frogs[id]={points:[],score:null},S.order.push(id),S.frogs[id]);
 
@@ -191,6 +193,19 @@ Object.assign(T.ko,{overall:"전체 응답",place:"{n}위",noScores:"표시할 �
 Object.assign(T.ja,{overall:"すべての回答",place:"{n}位",noScores:"表示できるかわいさの点数がありません。",fullRanks:"すべての順位",measurements:"顔の計測値を見る",featureCompare:"顔の特徴を比較",correlationHint:"0から離れるほど関連が強くなります。特徴を選ぶとグラフが表示されます。",pairedFrogs:"カエル{n}匹を比較",noChart:"グラフに表示できる計測値と点数がありません。"});
 
 let chartObserver;
+function rankingPhotoFocus(points){
+  const visible=(points||[]).filter(p=>p&&!p.skip&&Number.isFinite(p.x)&&Number.isFinite(p.y));
+  if(visible.length<2)return "";
+  const xs=visible.map(p=>p.x),ys=visible.map(p=>p.y);
+  return ` data-focus="${(Math.min(...xs)+Math.max(...xs))/2},${(Math.min(...ys)+Math.max(...ys))/2}"`;
+}
+$("tbl").addEventListener("load",({target:img})=>{
+  if(!img.dataset.focus||!img.naturalWidth||!img.naturalHeight)return;
+  const [x,y]=img.dataset.focus.split(",").map(Number);
+  const w=img.naturalWidth,h=img.naturalHeight;
+  const position=(center,size,crop)=>size>crop?100*Math.max(0,Math.min(1,(center-crop/2)/(size-crop))):50;
+  img.style.objectPosition=`${position(x,w,Math.min(w,h*4/3))}% ${position(y,h,Math.min(h,w*3/4))}%`;
+},true);
 function participantLabel(frogs){
   let latest=null;
   for(const frog of frogs){
@@ -205,22 +220,24 @@ function renderAna(){
   const has=r=>r.s!=null&&!isNaN(r.s),ranked=[...rows].sort((a,b)=>has(a)&&has(b)?b.s-a.s:has(b)-has(a));
   const rankOf=r=>has(r)?1+rows.filter(o=>has(o)&&+o.s>+r.s).length:null;   // 동점이면 같은 순위
   const photoOf=id=>imgs[id]?imgs[id].src:S.frogs[id].photo?photoUrl(S.frogs[id].photo):"";
-  const thumb=id=>{const u=photoOf(id);return u?`<img class="thumb" src="${esc(u)}" alt="${esc(t("frog"))}" crossorigin="anonymous" loading="lazy" width="112" height="84">`:`<span class="thumb none">${esc(t("nophoto"))}</span>`};
+  const thumb=(id,focus=false)=>{const u=photoOf(id);return u?`<img class="thumb"${focus?rankingPhotoFocus(S.frogs[id].points):""} src="${esc(u)}" alt="${esc(t("frog"))}" crossorigin="anonymous" loading="lazy" width="112" height="84">`:`<span class="thumb none">${esc(t("nophoto"))}</span>`};
   const score=r=>has(r)?`<strong class="result-score">${Number(r.s).toFixed(2)}</strong>${r.s>=1&&r.s<=5?' <span class="score-scale">/ 5</span>':""}`:"–";
   $("topRanks").innerHTML=[1,2,3].map(place=>{
     const frogs=ranked.filter(r=>rankOf(r)===place);
     if(!frogs.length)return "";
     return `<div class="podium-place podium-${place}" aria-labelledby="place-${place}">
-      <div class="podium-frogs">${frogs.map(r=>`<div class="podium-frog">${thumb(r.id)}<div>${score(r)}</div></div>`).join("")}</div>
-      <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}">${place}</h3></div>`;
+      <div class="podium-frogs">${frogs.map(r=>`<div class="podium-frog"><div class="podium-portrait">${thumb(r.id)}${place===1?'<span class="podium-crown" aria-hidden="true"></span>':""}</div><div>${score(r)}</div></div>`).join("")}</div>
+      <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}"><span class="podium-number" aria-hidden="true">${place}</span></h3></div>`;
   }).join("");
   const hasScores=ranked.some(has);
   $("rankEmpty").hidden=hasScores;
   $("rankEmpty").closest("[data-view]").classList.toggle("results-unscored",!hasScores);
   $("fullRanks").hidden=!ranked.length;
   const rankingColumns=`<th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th>`;
-  const rankingCells=r=>`<td class="rank">${rankOf(r)??"–"}</td><td class="who">${thumb(r.id)}</td>`;
-  $("tbl").innerHTML=`<tr>${rankingColumns}<th>${esc(t("score"))}</th></tr>`+ranked.map(r=>`<tr>${rankingCells(r)}<td>${score(r)}</td></tr>`).join("");
+  const rankingCells=(r,focus=false)=>`<td class="rank">${rankOf(r)??"–"}</td><td class="who">${thumb(r.id,focus)}</td>`;
+  const remaining=ranked.filter(r=>!has(r)||rankOf(r)>3);
+  $("remainingRanks").hidden=!remaining.length;
+  $("tbl").innerHTML=`<tr>${rankingColumns}<th>${esc(t("score"))}</th></tr>`+remaining.map(r=>`<tr>${rankingCells(r,true)}<td>${score(r)}</td></tr>`).join("");
   $("measurements").innerHTML=`<tr>${rankingColumns}${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}</tr>`+ranked.map(r=>`<tr>${rankingCells(r)}${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}</tr>`).join("");
   const ok=rows.filter(r=>r.m&&r.s!=null&&!isNaN(r.s));
   const res=MK.map(k=>{const okk=ok.filter(r=>r.m[k]!=null),xs=okk.map(r=>r.m[k]),ys=okk.map(r=>r.s),n=xs.length;if(n<3)return{k,r:null,xs,ys};
@@ -286,28 +303,20 @@ function genFrog(eye,smile,col,EY=190,RY=150){
   x.fillStyle="#f4a6b8aa";[[205,320],[435,320]].forEach(([a,b])=>{x.beginPath();x.ellipse(a,b,26,14,0,0,7);x.fill()});
   const im=new Image();im.src=c.toDataURL("image/png");return im;
 }
-$("sample").onclick=()=>{[["SAMPLE-1",1.25,26,"#7fc96b",4.6],["SAMPLE-2",1,8,"#5fae58",3.4],["SAMPLE-3",.72,-14,"#8a9a52",2.1]].forEach(([id,e,s,c,sc])=>{imgs[id]=genFrog(e,s,c);const f=fr(id);if(f.score==null)f.score=sc});save();const id="SAMPLE-1";imgs[id].onload=()=>select(id);if(imgs[id].complete)select(id)};
 
 const DEMO=[["F01",1.3,24,190,140,"#7fc96b"],["F02",1.1,14,200,150,"#6dbb5f"],["F03",.75,-10,185,160,"#8a9a52"],["F04",1,4,195,145,"#5fae58"],["F05",1.2,-6,205,135,"#9ccf6a"],["F06",.85,18,180,165,"#78a85a"],["F07",.7,-16,190,150,"#a3a05a"],["F08",1.15,10,210,140,"#64b878"]];
 function demoPts(e,sm,ey,ry){const bx=y=>210*Math.sqrt(Math.max(0,1-((y-310)/ry)**2));return[[215-46*e,ey],[215+46*e,ey],[425-46*e,ey],[425+46*e,ey],[Math.min(215-62*e,320-bx(ey)),ey],[Math.max(425+62*e,320+bx(ey)),ey],[230,330-sm],[410,330-sm],[320,330+.3*sm],[320,310-ry],[320,310+ry]].map(([x,y])=>({x,y}))}
 const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t2=Math.imul(a^a>>>15,1|a);t2=t2+Math.imul(t2^t2>>>7,61|t2)^t2;return((t2^t2>>>14)>>>0)/4294967296};
-function prepareDemo(withIds=false){
+function prepareDemo(){
   demoMode=true;S={frogs:{},order:[]};imgs={};
   DEMO.forEach(([id,e,sm,ey,ry,c])=>{imgs[id]=genFrog(e,sm,c,ey,ry);fr(id).points=demoPts(e,sm,ey,ry)});
   const r=rng(7),ps=DEMO.map(([id])=>{const m=metrics(S.frogs[id].points);return 1/(1+Math.exp(-(14*(m.eye-.25)+.07*m.smile)))});
   const q="どれくらいかわいいと感じますか？ / 얼마나 귀엽다고 느끼나요?";
-  const lines=[["타임스탬프","性別を教えてください / 성별을 알려주세요","年齢層を教えてください / 나이대를 알려주세요","あなたはカエルが好きですか？ / 개구리를 좋아하나요?",...DEMO.map(([id])=>withIds?`${q} [${id}]`:q)].join("\t")];
+  const lines=[["타임스탬프","性別を教えてください / 성별을 알려주세요","年齢層を教えてください / 나이대를 알려주세요","あなたはカエルが好きですか？ / 개구리를 좋아하나요?",...DEMO.map(([id])=>`${q} [${id}]`)].join("\t")];
   const GD=[["여성","女性"],["남성","男性"]],AG=[["10대","10代"],["20대","20代"],["40대","40代"]],LK=[["매우 좋아한다","とても好き"],["좋아한다","好き"],["보통이다","どちらでもない"],["싫어한다","苦手"]];
   for(let i=0;i<36;i++){const kr=i%2===0?0:1,lk=i%4;lines.push([`2026. 12. ${10+i%3} 오후 ${1+i%5}:${String(10+i).padStart(2,"0")}:00`,GD[(i>>1)%2][kr],AG[i%3][kr],LK[lk][kr],...ps.map(p=>Math.max(1,Math.min(5,Math.round(1+4*p+(r()-.5)*2-lk*.4))))].join("\t"))}
   return lines.join("\n");
 }
-$("demoBtn").onclick=()=>{
-  if(!demoMode){before=JSON.stringify(S);imgsBefore=imgs}
-  $("paste").value=prepareDemo();$("demoBar").hidden=false;
-  const go=()=>{select("F01");importScores($("paste").value)};imgs.F01.complete?go():imgs.F01.onload=go;
-  if(location.hash!=="#measure")location.hash="#measure";scrollTo({top:0,behavior:"smooth"});
-};
-$("demoGo").onclick=()=>{location.hash="#results";setTimeout(()=>($("map").firstChild?$("map"):$("sum")).scrollIntoView({behavior:"smooth",block:"center"}),80)};
 const VIEWS=["measure","results","export"];
 function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"measure";if(!canEdit())v="results";
   document.body.dataset.activeView=v;document.title=t(v==="results"?"resultsTitle":"title");
@@ -316,7 +325,6 @@ function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slic
   if(v==="measure")requestAnimationFrame(fit);if(v!=="measure")renderAna();if(v==="results"&&typeof loadSheet==="function")loadSheet(false);
   if($("viewStart").getBoundingClientRect().top<document.querySelector(".tabs").offsetHeight)$("viewStart").scrollIntoView({block:"start"});}
 addEventListener("hashchange",route);
-$("demoExit").onclick=()=>{setTimeout(pull,50);demoMode=false;try{S=JSON.parse(before)}catch(e){S={frogs:{},order:[]}}imgs=imgsBefore||{};before=null;$("demoBar").hidden=true;$("paste").value="";$("map").innerHTML="";$("pmsg").textContent="";select(S.order[0]||null);renderAll()};
 
 const DB=!!(SB_URL&&SB_KEY),BUCKET="frog-photos",BASE=SB_URL.replace(/\/$/,"");
 const SKEY=KEY+".session";let sess=null;try{sess=JSON.parse(localStorage.getItem(SKEY)||"null")}catch(e){}
@@ -598,7 +606,7 @@ $("themeBtn").onclick=()=>{const m=isDark()?"light":"dark";document.documentElem
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",themeLabel);
 const ro=new ResizeObserver(()=>fit());ro.observe(st);
 addEventListener("resize",fit);
-if(previewResults)importScores(prepareDemo(true));
+if(previewResults)importScores(prepareDemo());
 else cur=S.order[0]||null;
 nextIdx=cur?firstEmpty():0;applyLang();route();
 applyRole();
