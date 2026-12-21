@@ -60,6 +60,8 @@ const MK=["eye","gap","mouth","smile","low","aspect"];
 const KEY="frogmeter.v1";
 Object.assign(T.ko,{
   takeSurvey:"설문하러 가기",
+  participants:"설문 참여 {n}명",
+  participantsPending:"설문 참여 인원 집계 전",
   sheetSession:"입력한 주소는 이 탭을 새로고침하거나 로그아웃하면 지워져요. 원본 응답을 비공개로 유지하려면 아래에서 CSV 파일을 직접 가져오세요.",
   resultsTitle:"개구리 귀여움 설문 결과",
   hintM:"사진을 추가하고 안내에 따라 얼굴에 점을 찍어요.",
@@ -70,6 +72,8 @@ Object.assign(T.ko,{
 });
 Object.assign(T.ja,{
   takeSurvey:"アンケートに回答する",
+  participants:"アンケート参加者 {n}人",
+  participantsPending:"アンケート参加者数は集計前です",
   sheetSession:"入力したURLはタブの再読み込みやログアウト時に消えます。元の回答を非公開にするには、下からCSVファイルを直接取り込んでください。",
   resultsTitle:"カエルのかわいさアンケート結果",
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
@@ -78,7 +82,7 @@ Object.assign(T.ja,{
   touchZoom:"2本指で拡大・移動。ページのスクロールは写真の外側で。",
   touchEdit:"写真かリストで点を選び、新しい位置に触れてください。写真上の点を直接ドラッグすることもできます。"
 });
-const FL={};let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
+let lang="ko",S={frogs:{},order:[]},cur=null,nextIdx=0,imgs={},hover=null,dragI=-1;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const t=k=>T[lang][k];
@@ -187,19 +191,17 @@ Object.assign(T.ko,{overall:"전체 응답",place:"{n}위",noScores:"표시할 �
 Object.assign(T.ja,{overall:"すべての回答",place:"{n}位",noScores:"表示できるかわいさの点数がありません。",fullRanks:"すべての順位",measurements:"顔の計測値を見る",featureCompare:"顔の特徴を比較",correlationHint:"0から離れるほど関連が強くなります。特徴を選ぶとグラフが表示されます。",pairedFrogs:"カエル{n}匹を比較",noChart:"グラフに表示できる計測値と点数がありません。"});
 
 let chartObserver;
+function participantLabel(frogs){
+  let latest=null;
+  for(const frog of frogs){
+    const survey=frog.groups?.survey;
+    if(Number.isInteger(survey?.count)&&survey.count>=0&&(!latest||survey.updatedAt>latest.updatedAt))latest=survey;
+  }
+  return latest?t("participants").replace("{n}",latest.count.toLocaleString(lang)):t("participantsPending");
+}
 function renderAna(){
-  const fkeys=[...SURVEY_DIMS.map(D=>D.key),"sheet"],opts={};fkeys.forEach(k=>opts[k]=new Set);
-  S.order.forEach(id=>gRows(S.frogs[id].groups).forEach(r=>fkeys.forEach(k=>{if(r.d[k]!=null&&r.d[k]!=="")opts[k].add(String(r.d[k]))})));
-  Object.keys(FL).forEach(k=>{if(FL[k]&&!(opts[k]&&opts[k].has(FL[k])))FL[k]=""});const act=Object.entries(FL).filter(e=>e[1]),active=act.length>0;
-  const fscore=f=>{if(!active)return f.score;let sm=0,n=0;gRows(f.groups).forEach(r=>{if(act.every(([k,v])=>r.d[k]!=null&&String(r.d[k])===v)){sm+=r.s;n+=r.n}});return n?Math.round(sm/n*100)/100:null};
-  const lbl=(k,v)=>k==="sheet"?t("sheetN").replace("{i}",v):dimLabel(dimOf(k),v);
-  const fname=k=>k==="sheet"?t("fSheet"):(dimOf(k).name||{})[lang]||(dimOf(k).name||{}).ko||k;
-  const dims=fkeys.filter(k=>opts[k].size>(k==="sheet"?1:0));
-  $("flt").innerHTML=dims.length?dims.map(k=>`<label><span>${esc(fname(k))}</span><select data-fd="${esc(k)}"><option value="">${esc(t("all"))}</option>${sortOpts(k,[...opts[k]]).map(v=>`<option value="${esc(v)}"${FL[k]===v?" selected":""}>${esc(lbl(k,v))}</option>`).join("")}</select></label>`).join("")+(active?`<button id="fReset">${esc(t("fReset"))}</button>`:""):
-    "";
-  $("resultScope").hidden=!dims.length;
-  const rows=S.order.map(id=>({id,m:metrics(S.frogs[id].points),s:fscore(S.frogs[id])}));
-  $("resultScope").textContent=active?act.map(([k,v])=>fname(k)+" "+lbl(k,v)).join(" · "):t("overall");
+  const rows=S.order.map(id=>({id,m:metrics(S.frogs[id].points),s:S.frogs[id].score}));
+  $("surveyParticipants").textContent=participantLabel(S.order.map(id=>S.frogs[id]));
   const has=r=>r.s!=null&&!isNaN(r.s),ranked=[...rows].sort((a,b)=>has(a)&&has(b)?b.s-a.s:has(b)-has(a));
   const rankOf=r=>has(r)?1+rows.filter(o=>has(o)&&+o.s>+r.s).length:null;   // 동점이면 같은 순위
   const photoOf=id=>imgs[id]?imgs[id].src:S.frogs[id].photo?photoUrl(S.frogs[id].photo):"";
@@ -307,8 +309,6 @@ $("demoBtn").onclick=()=>{
 };
 $("demoGo").onclick=()=>{location.hash="#results";setTimeout(()=>($("map").firstChild?$("map"):$("sum")).scrollIntoView({behavior:"smooth",block:"center"}),80)};
 const VIEWS=["measure","results","export"];
-$("flt").addEventListener("change",e=>{const d=e.target.dataset.fd;if(!d)return;FL[d]=e.target.value;renderAna()});
-$("flt").addEventListener("click",e=>{if(e.target.id==="fReset"){Object.keys(FL).forEach(k=>FL[k]="");renderAna()}});
 function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"measure";if(!canEdit())v="results";
   document.body.dataset.activeView=v;document.title=t(v==="results"?"resultsTitle":"title");
   document.querySelectorAll("[data-view]").forEach(e=>{e.hidden=e.dataset.view!==v});
@@ -511,32 +511,19 @@ const toAscii=v=>String(v??"").replace(/[０-９．]/g,c=>String.fromCharCode(c.
 function val(v){v=toAscii(v);return/^[1-5](\.0+)?$/.test(v)?Math.round(+v):null}
 function isScoreCol(rows,c){const vs=rows.slice(1).map(r=>toAscii(r[c])).filter(Boolean);return vs.length>0&&vs.filter(v=>val(v)!=null).length>=vs.length*.8}
 const SKIP_COL=/타임스탬프|timestamp|タイムスタンプ|이메일|e-?mail|メール/i;
-const dimOf=k=>SURVEY_DIMS.find(D=>D.key===k)||{key:k,values:[]};
 /* 질문 제목으로 필터 열 찾기: SURVEY_DIMS 순서대로, 한 열은 한 질문에만 */
 function findDims(head){const dc={},used=new Set;SURVEY_DIMS.forEach(D=>{const c=head.findIndex((h,i)=>!used.has(i)&&!SKIP_COL.test(h||"")&&D.q.test(h||""));if(c>=0){dc[D.key]=c;used.add(c)}});return dc}
 function normAns(D,v){v=String(v??"").replace(/\s+/g," ").trim();if(!v)return null;const r=(D.values||[]).find(x=>x.m.test(v));return r?r.v:v.slice(0,60)}
-function dimLabel(D,v){const r=(D.values||[]).find(x=>x.v===v);return r?(r[lang]||r.ko||v):v}
-function sortOpts(k,vs){const D=k==="sheet"?null:dimOf(k),ord=D?(D.order||(D.values||[]).map(x=>x.v)):[],ix=v=>{const i=ord.indexOf(v);return i<0?1e9:i};
-  return vs.sort((a,b)=>ix(a)-ix(b)||a.localeCompare(b,undefined,{numeric:true}))}
 /* 표의 열 나누기: 필터 열(dc), 점수 질문 후보(cand), 제목에 [ID]가 있는 점수 열(ided) */
 function analyze(rows){const head=rows[0]||[],dc=findDims(head),dcols=new Set(Object.values(dc));
   const cand=head.map((h,c)=>({h,c})).filter(({h,c})=>!dcols.has(c)&&!SKIP_COL.test(h||"")&&isScoreCol(rows,c));
   const ided=cand.map(({h,c})=>{const m=(h||"").match(/\[([^\]]+)\]/);return m?{id:m[1].trim(),c}:null}).filter(Boolean);
   return{dc,cand,ided}}
-/* groups(jsonb) 형식: {v:2,rows:[{d:{gender:"F",age:"10",…,sheet:1},s:점수합계,n:응답수}]}
-   예전 형식 {"g:F|a:10|c:KR|s:1":[합계,개수]} 도 읽을 수 있어요 (시트를 다시 불러오면 새 형식으로 저장돼요). */
-const OLDK={g:"gender",a:"age",c:"country",s:"sheet"};
-function gRows(g){try{if(!g||typeof g!=="object")return[];
-  if(Array.isArray(g.rows))return g.rows.filter(r=>r&&r.d&&typeof r.d==="object"&&isFinite(r.s)&&r.n>0);
-  if(Array.isArray(g))return[];
-  return Object.entries(g).map(([k,v])=>{if(!Array.isArray(v)||v.length<2)return null;const d={};
-    String(k).split("|").forEach(p=>{const i=p.indexOf(":");if(i<0)return;const a=OLDK[p.slice(0,i)],b=p.slice(i+1);if(a&&b&&b!=="?")d[a]=b});
-    return{d,s:+v[0]||0,n:+v[1]||0}}).filter(r=>r&&r.n>0)}catch(e){return[]}}
 function aggRows(rows,pairs,src,agg){const dc=findDims(rows[0]||[]);
   pairs.forEach(({id,c})=>{rows.slice(1).forEach(r=>{const x=val(r[c]);if(x==null)return;const d={};
     SURVEY_DIMS.forEach(D=>{if(D.key in dc){const a=normAns(D,r[dc[D.key]]);if(a!=null)d[D.key]=a}});d.sheet=src;
     const key=JSON.stringify(d),g=agg[id]||(agg[id]={sum:0,n:0,gr:{}});g.sum+=x;g.n++;const q=g.gr[key]||(g.gr[key]={d,s:0,n:0});q.s+=x;q.n++})})}
-function applyAgg(agg){let n=0;Object.entries(agg).forEach(([id,g])=>{const f=fr(id);f.score=Math.round(g.sum/g.n*100)/100;f.votes=g.n;f.groups={v:2,rows:Object.values(g.gr)};n++});return n}
+function applyAgg(agg,count){const survey={count,updatedAt:new Date().toISOString()};let n=0;Object.entries(agg).forEach(([id,g])=>{const f=fr(id);f.score=Math.round(g.sum/g.n*100)/100;f.votes=g.n;f.groups={v:2,rows:Object.values(g.gr),survey};n++});return n}
 let pending=null;
 const sheetMappings=new Map();let lastSheet=0,sheetRequest;
 try{
@@ -565,7 +552,7 @@ function importScores(txt){
   const rows=parseTable(txt);if(!rows.length)return 0;$("map").innerHTML="";pending=null;
   const head=rows[0],{cand,ided}=analyze(rows);
   let n=0;
-  if(ided.length){const agg={};aggRows(rows,ided,1,agg);n=applyAgg(agg)}
+  if(ided.length){const agg={};aggRows(rows,ided,1,agg);n=applyAgg(agg,rows.length-1)}
   else if(rows.length>1&&head.length>2){if(!cand.length)return 0;showMap(rows,cand,null,null);return -1}
   else rows.forEach(r=>{if(r.length<2)return;const id=r[0].trim(),v=parseFloat(r[1]);if(id&&!isNaN(v)){fr(id).score=v;n++}});
   save();renderAll();return n;
@@ -573,7 +560,7 @@ function importScores(txt){
 $("map").addEventListener("click",e=>{if(e.target.id!=="mapGo"||!pending)return;const P=pending,sv=[];
   $("map").querySelectorAll("[data-mi]").forEach(inp=>{sv[+inp.dataset.mi]=inp.value.trim()});pending=null;$("map").innerHTML="";
   if(P.key){sheetMappings.set(P.key,sv);P.after();return}
-  const agg={};aggRows(P.rows,sv.map((id,i)=>id?{id,c:P.cand[i].c}:null).filter(Boolean),1,agg);const n=applyAgg(agg);save();renderAll();$("pmsg").textContent=t("imported").replace("{n}",n)});
+  const agg={};aggRows(P.rows,sv.map((id,i)=>id?{id,c:P.cand[i].c}:null).filter(Boolean),1,agg);const n=applyAgg(agg,P.rows.length-1);save();renderAll();$("pmsg").textContent=t("imported").replace("{n}",n)});
 const report=n=>{$("pmsg").textContent=n>0?t("imported").replace("{n}",n):n<0?"":t("bad")};
 $("apply").onclick=()=>report(importScores($("paste").value));
 $("csvFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(x=>{$("paste").value=x;report(importScores(x))});e.target.value=""};
@@ -581,7 +568,7 @@ const sheetList=()=>$("sheetUrl").value.split(/\s+/).map(x=>x.trim()).filter(x=>
 async function loadSheet(force){const urls=sheetList();if(!urls.length||!canEdit()||demoMode)return;if(!force&&Date.now()-lastSheet<60000)return;lastSheet=Date.now();
   sheetRequest?.abort();sheetRequest=new AbortController();const {signal}=sheetRequest;
   $("smsg").textContent=t("sheetLoading");$("map").innerHTML="";pending=null;
-  const agg={};
+  const agg={};let count=0;
   for(let i=0;i<urls.length;i++){const u=urls[i],lb=t("sheetN").replace("{i}",i+1);let tx;
     try{const r=await fetch(u,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});if(!r.ok)throw new Error(r.status);tx=await r.text();if(/^\s*<!doctype|^\s*<html/i.test(tx))throw new Error(t("sheetNotCsv"))}
     catch(e){if(!signal.aborted)$("smsg").textContent=t("sheetErr")+" ("+lb+")";return}
@@ -593,8 +580,9 @@ async function loadSheet(force){const urls=sheetList();if(!urls.length||!canEdit
       if(!cand.length)continue;
       if(!sv||sv.length!==cand.length){showMap(rows,cand,u,()=>loadSheet(true),lb);$("smsg").textContent=t("sheetMap")+" ("+lb+")";return}
       pairs=cand.map(({c},k)=>sv[k]?{id:sv[k],c}:null).filter(Boolean)}
+    count+=rows.length-1;
     aggRows(rows,pairs,i+1,agg)}
-  const n=applyAgg(agg);save();renderAll();
+  const n=applyAgg(agg,count);save();renderAll();
   const tm=new Date().toLocaleTimeString(lang==="ja"?"ja-JP":"ko-KR",{hour:"2-digit",minute:"2-digit"});
   $("smsg").textContent=n?t("sheetOk").replace("{n}",n).replace("{s}",urls.length).replace("{t}",tm):t("bad")}
 $("sheetGo").onclick=()=>loadSheet(true);
