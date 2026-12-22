@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>try{const m=localStorage.getItem("frogmeter.v1.theme");if(m==="light"||m==="dark")document.documentElement.dataset.theme=m}catch(e){}</script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Klee+One:wght@600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Mochiy+Pop+One&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -36,17 +36,30 @@
     </div>
     <div class="title-frog">
     <svg class="doodle" viewBox="0 0 150 110" aria-hidden="true" focusable="false">
-      <path d="M34 53c-5-13 2-26 14-28 9-2 17 3 21 9a53 53 0 0 1 12 0c4-6 12-11 21-9 12 2 19 15 14 28 6 6 9 12 8 19-2 13-21 19-49 19s-47-6-49-19c-1-7 2-13 8-19Z" fill="#a5d786" stroke="#31593e" stroke-width="2.5"/>
-      <path d="M31 73c8-8 23-9 44-9s36 1 44 9c-4 9-22 14-44 14s-40-5-44-14Z" fill="#d9ecc0"/>
-      <circle cx="52" cy="43" r="10" fill="#fffdf2"/>
-      <circle cx="98" cy="43" r="10" fill="#fffdf2"/>
-      <circle cx="54" cy="44" r="5.5" fill="#20382a"/>
-      <circle cx="96" cy="44" r="5.5" fill="#20382a"/>
-      <circle cx="56" cy="42" r="1.6" fill="white"/>
-      <circle cx="98" cy="42" r="1.6" fill="white"/>
-      <ellipse cx="43" cy="66" rx="7" ry="3.5" fill="#efad9b"/>
-      <ellipse cx="107" cy="66" rx="7" ry="3.5" fill="#efad9b"/>
-      <path d="M64 67q11 12 22 0" fill="none" stroke="#31593e" stroke-width="2.8" stroke-linecap="round"/>
+      <defs>
+        <radialGradient id="frogSkin" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#c8f5b0"/><stop offset=".6" stop-color="#86e0a0"/><stop offset="1" stop-color="#55c98e"/></radialGradient>
+        <linearGradient id="frogFoot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cd69b"/><stop offset="1" stop-color="#47bd84"/></linearGradient>
+      </defs>
+      <ellipse cx="75" cy="105" rx="40" ry="3.8" fill="#1d5a3a" opacity=".12"/>
+      <ellipse cx="56" cy="101" rx="10" ry="4.8" fill="url(#frogFoot)"/>
+      <ellipse cx="94" cy="101" rx="10" ry="4.8" fill="url(#frogFoot)"/>
+      <g class="frog-hand"><path d="M118 74c4-6 8-12 12-17" stroke="url(#frogFoot)" stroke-width="10" stroke-linecap="round" fill="none"/><circle cx="127" cy="52" r="3.2" fill="#55c98e"/><circle cx="133" cy="55" r="3.2" fill="#55c98e"/><circle cx="134" cy="61" r="3" fill="#55c98e"/></g>
+      <circle cx="47" cy="37" r="20" fill="url(#frogSkin)"/>
+      <circle cx="103" cy="37" r="20" fill="url(#frogSkin)"/>
+      <path d="M75 34c33 0 52 18 52 42 0 19-20 28-52 28S23 95 23 76c0-24 19-42 52-42Z" fill="url(#frogSkin)"/>
+      <ellipse cx="75" cy="89" rx="25" ry="12" fill="#f2fde4"/>
+      <circle cx="47" cy="36" r="14" fill="#fff"/>
+      <circle cx="103" cy="36" r="14" fill="#fff"/>
+      <circle cx="49" cy="38" r="9.5" fill="#233b2e"/>
+      <circle cx="101" cy="38" r="9.5" fill="#233b2e"/>
+      <circle cx="53" cy="33.5" r="3.8" fill="#fff"/>
+      <circle cx="105" cy="33.5" r="3.8" fill="#fff"/>
+      <circle cx="45.5" cy="42" r="1.7" fill="#fff"/>
+      <circle cx="97.5" cy="42" r="1.7" fill="#fff"/>
+      <ellipse cx="40" cy="62" rx="8.5" ry="5" fill="#ffadc0" opacity=".85"/>
+      <ellipse cx="110" cy="62" rx="8.5" ry="5" fill="#ffadc0" opacity=".85"/>
+      <path d="M66 61q4.5 5.5 9 0q4.5 5.5 9 0" fill="none" stroke="#233b2e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M140 23c-2.2-3-6.8-1.3-6 2.2.6 2.5 3.9 4.4 6 5.9 2.1-1.5 5.4-3.4 6-5.9.8-3.5-3.8-5.2-6-2.2Z" fill="#ff8fa6"/>
     </svg>
     <a class="btn pri survey-link" href="https://docs.google.com/forms/d/e/1FAIpQLSc953sJXEBc8xZNZZH4uKIq2D1AYiWSR2upvtk0ktd53mJA_w/viewform" target="_blank" rel="noopener"><span data-i="takeSurvey">설문하러 가기</span><span aria-hidden="true">↗</span></a>
     </div>

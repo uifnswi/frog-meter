@@ -77,7 +77,7 @@ Object.assign(T.ja,{
   participantsPending:"アンケート参加者数は集計前です",
   remainingRanks:"表彰台以外の順位",
   sheetSession:"入力したURLはタブの再読み込みやログアウト時に消えます。元の回答を非公開にするには、下からCSVファイルを直接取り込んでください。",
-  resultsTitle:"カエルのかわいさアンケート結果",
+  resultsTitle:"カエルのかわいさ\nアンケート結果",
   hintM:"写真を追加して、案内に沿って顔に点を打ちます。",
   prevSample:"前へ",nextSample:"次へ",pointOrder:"点の順番・位置の修正",
   touchPlace:"位置を合わせて指を離すと点が確定します。",
@@ -112,7 +112,7 @@ function applyLang(){setTimeout(()=>{setSync(syncS,syncX);const a=$("authBtn");i
   document.documentElement.lang=lang;
   document.querySelectorAll("[data-i]").forEach(e=>{e.textContent=t(e.dataset.i)});
   document.querySelectorAll("[data-a]").forEach(e=>{e.setAttribute("aria-label",t(e.dataset.a));e.title=t(e.dataset.a)});
-  themeLabel();document.title=t(document.body.dataset.activeView==="results"?"resultsTitle":"title");$("lk").setAttribute("aria-pressed",lang==="ko");$("lj").setAttribute("aria-pressed",lang==="ja");
+  themeLabel();document.title=t(document.body.dataset.activeView==="results"?"resultsTitle":"title").replace("\n","");$("lk").setAttribute("aria-pressed",lang==="ko");$("lj").setAttribute("aria-pressed",lang==="ja");
   renderAll();
 }
 function renderList(){
@@ -319,7 +319,7 @@ function prepareDemo(){
 }
 const VIEWS=["measure","results","export"];
 function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"measure";if(!canEdit())v="results";
-  document.body.dataset.activeView=v;document.title=t(v==="results"?"resultsTitle":"title");
+  document.body.dataset.activeView=v;document.title=t(v==="results"?"resultsTitle":"title").replace("\n","");
   document.querySelectorAll("[data-view]").forEach(e=>{e.hidden=e.dataset.view!==v});
   document.querySelectorAll(".tabs a").forEach(a=>a.setAttribute("aria-current",a.getAttribute("href")==="#"+v?"page":"false"));
   if(v==="measure")requestAnimationFrame(fit);if(v!=="measure")renderAna();if(v==="results"&&typeof loadSheet==="function")loadSheet(false);
