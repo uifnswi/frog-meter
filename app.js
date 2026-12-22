@@ -227,17 +227,17 @@ function renderAna(){
     if(!frogs.length)return "";
     return `<div class="podium-place podium-${place}" aria-labelledby="place-${place}">
       <div class="podium-frogs">${frogs.map(r=>`<div class="podium-frog"><div class="podium-portrait">${thumb(r.id)}${place===1?'<span class="podium-crown" aria-hidden="true"></span>':""}</div><div>${score(r)}</div></div>`).join("")}</div>
-      <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}"><span class="podium-number" aria-hidden="true">${place}</span></h3></div>`;
+      <h3 class="podium-step" id="place-${place}" aria-label="${esc(t("place").replace("{n}",place))}"><svg class="crown-svg" viewBox="0 0 64 52" aria-hidden="true"><defs><linearGradient id="crown-g-${place}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" class="crown-hi"/><stop offset="1" class="crown-lo"/></linearGradient></defs><path class="crown-body" d="M9 41 6 18l14 10 12-18 12 18 14-10-3 23Z" fill="url(#crown-g-${place})" stroke="url(#crown-g-${place})"/><circle cx="6" cy="15.5" r="3.6" fill="url(#crown-g-${place})"/><circle cx="32" cy="7.5" r="4.3" fill="url(#crown-g-${place})"/><circle cx="58" cy="15.5" r="3.6" fill="url(#crown-g-${place})"/><rect class="crown-band" x="7" y="38.5" width="50" height="9.5" rx="3.5"/><path class="crown-shine" d="M12.5 35.5 11 24.5"/><circle class="crown-gem" cx="18" cy="43.25" r="1.9"/><circle class="crown-gem crown-gem-main" cx="32" cy="43.25" r="2.4"/><circle class="crown-gem" cx="46" cy="43.25" r="1.9"/><circle class="crown-glint" cx="30.6" cy="6" r="1.3"/></svg><span class="podium-number" aria-hidden="true">${place}</span></h3></div>`;
   }).join("");
   const hasScores=ranked.some(has);
   $("rankEmpty").hidden=hasScores;
   $("rankEmpty").closest("[data-view]").classList.toggle("results-unscored",!hasScores);
   $("fullRanks").hidden=!ranked.length;
   const rankingColumns=`<th>${esc(t("rank"))}</th><th class="who">${esc(t("frog"))}</th>`;
-  const rankingCells=(r,focus=false)=>`<td class="rank">${rankOf(r)??"–"}</td><td class="who">${thumb(r.id,focus)}</td>`;
+  const rankingCells=(r,focus=false)=>`<td class="rank"><span class="rank-badge">${rankOf(r)??"–"}</span></td><td class="who">${thumb(r.id,focus)}</td>`;
   const remaining=ranked.filter(r=>!has(r)||rankOf(r)>3);
   $("remainingRanks").hidden=!remaining.length;
-  $("tbl").innerHTML=`<tr>${rankingColumns}<th>${esc(t("score"))}</th></tr>`+remaining.map(r=>`<tr>${rankingCells(r,true)}<td>${score(r)}</td></tr>`).join("");
+  $("tbl").innerHTML=`<tr>${rankingColumns}<th>${esc(t("score"))}</th></tr>`+remaining.map(r=>`<tr>${rankingCells(r,true)}<td class="score-cell"><div class="score-wrap">${has(r)&&r.s>=1&&r.s<=5?`<span class="score-bar" aria-hidden="true"><i style="--v:${(r.s/5*100).toFixed(1)}%"></i></span>`:""}<span>${score(r)}</span></div></td></tr>`).join("");
   $("measurements").innerHTML=`<tr>${rankingColumns}${MK.map(k=>`<th>${esc(t("M")[k][0])}</th>`).join("")}</tr>`+ranked.map(r=>`<tr>${rankingCells(r)}${MK.map(k=>`<td>${r.m?fmt(k,r.m[k]):"–"}</td>`).join("")}</tr>`).join("");
   const ok=rows.filter(r=>r.m&&r.s!=null&&!isNaN(r.s));
   const res=MK.map(k=>{const okk=ok.filter(r=>r.m[k]!=null),xs=okk.map(r=>r.m[k]),ys=okk.map(r=>r.s),n=xs.length;if(n<3)return{k,r:null,xs,ys};
