@@ -126,13 +126,25 @@ body[data-active-view="results"] .survey-link{
   content:"";
   position:absolute;
   inset-inline-start:-14px;
-  top:50%;
-  width:16px;
-  height:24px;
-  margin-top:-12px;
-  background:inherit;
-  clip-path:polygon(100% 0,100% 100%,0 50%);
+  bottom:0;
+  width:24px;
+  height:22px;
+  background:var(--bubble,var(--leaf));
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M24 0V22H2.5C.8 22 .2 20.6 1.6 19.8 7 16.5 12.5 11 14 3z'/%3E%3C/svg%3E") no-repeat center/contain;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M24 0V22H2.5C.8 22 .2 20.6 1.6 19.8 7 16.5 12.5 11 14 3z'/%3E%3C/svg%3E") no-repeat center/contain;
 }
+:dir(rtl) .survey-link::before{transform:scaleX(-1)}
+/* messenger-style speech bubble */
+body[data-active-view="results"] .survey-link{
+  --bubble:light-dark(#3cbf6a,#2fa45a);
+  border:0;border-radius:22px 22px 22px 10px;padding:11px 20px;
+  align-self:flex-start;margin-top:clamp(0px,1.2vw,14px);
+  background:var(--bubble);color:#fff;font-weight:700;
+  box-shadow:none;filter:none;
+  animation:bubble-float 3s ease-in-out infinite;
+}
+body[data-active-view="results"] .survey-link:hover{--bubble:light-dark(#32ad5e,#38b866);background:var(--bubble);color:#fff}
+@keyframes bubble-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media(max-width:640px){
   body[data-active-view="results"] .top{
     display:grid;
