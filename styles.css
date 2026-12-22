@@ -420,3 +420,13 @@ html:lang(ja) .results-title{white-space:pre-line}
 html:lang(ja) h1{font-weight:400}
 .frog-hand{transform-box:view-box;transform-origin:118px 74px;animation:frog-wave 2.4s ease-in-out infinite}
 @keyframes frog-wave{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-14deg)}80%{transform:rotate(8deg)}90%{transform:rotate(-8deg)}}
+/* 1st place: five-point crown with jewels, sparkles and a light sweep */
+.podium-1 .podium-step{width:clamp(70px,8.8vw,96px);filter:drop-shadow(0 4px 6px #b0780040) drop-shadow(0 0 14px #ffd85a66)}
+.crown-gem-blue{fill:#5aa8ff}
+.crown-king .crown-gem-main{fill:#ff4d6d;stroke:#fff;stroke-width:.8}
+.crown-sweep{fill:#ffffffa6;animation:crown-sweep 3.6s ease-in-out 1.2s infinite}
+@keyframes crown-sweep{0%{transform:translateX(0) rotate(20deg)}40%,100%{transform:translateX(110px) rotate(20deg)}}
+.crown-spark{fill:#ffd23f;transform-box:fill-box;transform-origin:center;animation:crown-twinkle 2.4s ease-in-out infinite}
+.crown-spark.s2{animation-delay:.8s;fill:#ffe68a}
+.crown-spark.s3{animation-delay:1.5s}
+@keyframes crown-twinkle{0%,100%{transform:scale(.4);opacity:.3}50%{transform:scale(1.15);opacity:1}}
